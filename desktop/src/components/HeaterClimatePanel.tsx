@@ -5,6 +5,7 @@ import { useWorkspace } from "../core/workspace";
 import { useLocale } from "../i18n/locale";
 import { bridge } from "../lib/bridge";
 import { ClimatePoller } from "../lib/climatePolling";
+import { onL2Visibility, L2_HIDDEN_CLIMATE_INTERVAL_MS } from "../lib/l2visibility";
 import { parseHeaterClimate, parseHeaterSourceStatus, parseHeaterRelay, type HeaterRelayStatus, type HeaterClimateStatus } from "../lib/heaterClimate";
 import { normalizeMeshMac } from "../lib/typedSensors";
 import { climateProviders, climateProviderState } from "../lib/climateSources";
@@ -25,6 +26,8 @@ export function HeaterClimatePanel({ state }: { state: LegacyState }) {
   const [edited, setEdited] = useState(false);
   const [relay, setRelay] = useState<HeaterRelayStatus | null>(null);
   const [relayBusy, setRelayBusy] = useState(false);
+  // L2 background mode: hidden-to-tray switches telemetry to a slow keepalive.
+  const [l2Visible, setL2Visible] = useState(true);
   const pollerRef = useRef<ClimatePoller | null>(null);
   const queryEpoch = useRef(0);
   const climate = state.controls.heaterClimate && (!queried || state.controls.heaterClimate.receivedAt > queried.receivedAt)
@@ -70,6 +73,20 @@ export function HeaterClimatePanel({ state }: { state: LegacyState }) {
     return () => { active = false; queryEpoch.current++; poller.dispose(); pollerRef.current = null; };
   }, []);
   useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    onL2Visibility((visible) => setL2Visible(visible))
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => { /* plain-browser dev: window is always visible */ });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+  useEffect(() => {
     queryEpoch.current++;
     if (connectionKey !== previousConnectionKey.current) {
       previousConnectionKey.current = connectionKey;
@@ -77,9 +94,12 @@ export function HeaterClimatePanel({ state }: { state: LegacyState }) {
       setPendingApply(null);
       pollerRef.current?.configure(false, profile.meshTelemetryIntervalMs);
     }
-    pollerRef.current?.configure(app.meshStatus.connected && heaterMac !== null, profile.meshTelemetryIntervalMs);
+    // Hidden-to-tray: keep a 60s keepalive instead of the foreground cadence,
+    // so the background process stays cheap while the mesh link stays live.
+    const intervalMs = l2Visible ? profile.meshTelemetryIntervalMs : L2_HIDDEN_CLIMATE_INTERVAL_MS;
+    pollerRef.current?.configure(app.meshStatus.connected && heaterMac !== null, intervalMs);
     if (!app.meshStatus.connected) { setQueried(null); setSourceStatus(null); setRelay(null); }
-  }, [app.meshStatus.connected, heaterMac, connectionKey, profile.meshTelemetryIntervalMs]);
+  }, [app.meshStatus.connected, heaterMac, connectionKey, profile.meshTelemetryIntervalMs, l2Visible]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1_000);

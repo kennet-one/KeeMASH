@@ -36,6 +36,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::{env, fs, thread, time::Duration};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 #[cfg(windows)]
@@ -48,9 +50,68 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// L2 background mode: show+focus the main window and tell the renderer it is visible.
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        let _ = app.emit("l2-visibility", true);
+    }
+}
+
+/// L2 background mode: build the tray (menu + live mesh status tooltip) and
+/// keep the tooltip fresh from the already-running root service loop.
+/// Returns None when no tray icon is available; the caller then keeps the
+/// default close-to-exit behavior.
+fn install_l2_tray(app: &AppHandle, root: &RootService) -> Option<TrayIcon> {
+    let show = MenuItem::with_id(app, "l2-show", "Показати KeeMASH", true, None::<&str>).ok()?;
+    let quit = MenuItem::with_id(app, "l2-quit", "Вийти", true, None::<&str>).ok()?;
+    let menu = Menu::with_items(app, &[&show, &quit]).ok()?;
+    let icon = app.default_window_icon().cloned()?;
+    let tray = TrayIconBuilder::with_id("l2-tray")
+        .icon(icon)
+        .tooltip("KeeMASH L2")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app_handle, event| match event.id.as_ref() {
+            "l2-show" => show_main_window(app_handle),
+            "l2-quit" => app_handle.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(event, TrayIconEvent::DoubleClick { .. }) {
+                show_main_window(tray.app_handle());
+            }
+        })
+        .build(app)
+        .ok()?;
+    // Live tooltip from the root service status: the tray is the at-a-glance
+    // L2 presence indicator even while the window is hidden.
+    let root_for_tray = root.clone();
+    let tray_for_tooltip = tray.clone();
+    thread::spawn(move || loop {
+        let status = root_for_tray.status();
+        let tooltip = if status.connected {
+            match status.latency_ms {
+                Some(latency) => format!("KeeMASH L2 — онлайн · {latency} ms"),
+                None => "KeeMASH L2 — онлайн".to_string(),
+            }
+        } else {
+            "KeeMASH L2 — офлайн".to_string()
+        };
+        let _ = tray_for_tooltip.set_tooltip(Some(&tooltip));
+        thread::sleep(Duration::from_secs(5));
+    });
+    Some(tray)
+}
+
 struct AppState {
     serial: SerialService,
     root: RootService,
+    /// L2 background mode: true once the tray is installed, so window close
+    /// hides instead of exiting (the process keeps the mesh link alive).
+    l2_tray: Arc<std::sync::atomic::AtomicBool>,
     weather: Arc<Mutex<Option<WeatherSnapshot>>>,
     resources: Arc<ResourceMonitor>,
     gpu_residency: Arc<GpuResidencyManager>,
@@ -1099,11 +1160,19 @@ pub fn run() {
     let weather_state = Arc::new(Mutex::new(None));
     let serial = SerialService::default();
     let root = RootService::default();
+    let l2_tray_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let app = tauri::Builder::default()
+        // Single instance must stay the first registered plugin. A second
+        // launch focuses the existing window instead of racing a second
+        // process for the mesh link.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_store::Builder::default().build())
         .manage(AppState {
             serial: serial.clone(),
             root: root.clone(),
+            l2_tray: Arc::clone(&l2_tray_flag),
             weather: Arc::clone(&weather_state),
             resources: Arc::clone(&resources),
             gpu_residency: Arc::clone(&gpu_residency),
@@ -1126,6 +1195,9 @@ pub fn run() {
                 Arc::clone(&weather_state),
             );
             root.start(app.handle().clone())?;
+            if install_l2_tray(app.handle(), &root).is_some() {
+                l2_tray_flag.store(true, std::sync::atomic::Ordering::Release);
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let fallback = window.clone();
                 thread::spawn(move || {
@@ -1169,6 +1241,23 @@ pub fn run() {
             mesh_revoke,
             mesh_send,
         ])
+        // L2 background mode: closing the main window hides it instead of
+        // exiting, so the root service keeps its mesh link while hidden.
+        // The tray (or a second launch, or tray "Вийти") restores/exits.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let has_tray = window
+                    .app_handle()
+                    .try_state::<AppState>()
+                    .map(|state| state.l2_tray.load(std::sync::atomic::Ordering::Acquire))
+                    .unwrap_or(false);
+                if has_tray && window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let _ = window.app_handle().emit("l2-visibility", false);
+                }
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building KeeMASH");
 
