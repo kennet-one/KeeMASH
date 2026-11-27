@@ -6,6 +6,7 @@ import {
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../core/workspace";
 import { useNodeLatency, useLatencyProbe } from "../lib/nodeLatency";
+import { useL2Visible } from "../lib/l2visibility";
 import { normalizeMeshMac } from "../lib/typedSensors";
 import type { TranslationKey } from "../i18n/catalog";
 import { LocalizedText, useLocale } from "../i18n/locale";
@@ -297,6 +298,7 @@ export function ChoinkaNodeWidget({ state, feedback, onSend }: SharedProps) {
 
 export function PowerLedNodeWidget({ state, feedback, onSend }: SharedProps) {
   const { text } = useLocale();
+  const l2Visible = useL2Visible();
   const [schedulePoints, setSchedulePoints] = useState<PowerLedSchedulePoint[]>(() => defaultPowerLedSchedulePoints());
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [schedulePersistent, setSchedulePersistent] = useState(false);
@@ -321,9 +323,10 @@ export function PowerLedNodeWidget({ state, feedback, onSend }: SharedProps) {
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 30_000);
+    // L2 background mode: no schedule polling while hidden to tray.
+    const timer = l2Visible ? window.setInterval(() => void refresh(), 30_000) : 0;
     return () => { stopped = true; window.clearInterval(timer); };
-  }, [onSend, state.online]);
+  }, [onSend, state.online, l2Visible]);
   useEffect(() => {
     const remote = state.controls.powerLedSchedule;
     if (remote.generation === 0 || loadedGeneration.current === remote.generation) return;
@@ -451,6 +454,7 @@ function LampScheduleNodeWidget({ state, feedback, onSend }: SharedProps) {
   const nodeId = "lampk";
   const prefix = "LS";
   const remoteSchedule = state.controls.lampSchedule;
+  const l2Visible = useL2Visible();
   const { text } = useLocale();
   const [schedulePoints, setSchedulePoints] = useState<PowerLedSchedulePoint[]>(() => defaultPowerLedSchedulePoints());
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
@@ -489,9 +493,10 @@ function LampScheduleNodeWidget({ state, feedback, onSend }: SharedProps) {
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 5_000);
+    // L2 background mode: no schedule polling while hidden to tray.
+    const timer = l2Visible ? window.setInterval(() => void refresh(), 5_000) : 0;
     return () => { stopped = true; window.clearInterval(timer); };
-  }, [onSend, state.online]);
+  }, [onSend, state.online, l2Visible]);
   useEffect(() => {
     const remote = remoteSchedule;
     if (remote.generation === 0 || loadedGeneration.current === remote.generation) return;
@@ -635,6 +640,7 @@ export function HumidifierNodeWidget({ state, feedback, onSend }: SharedProps) {
 
 export function HeaterNodeWidget({ state, feedback, onSend }: SharedProps) {
   const { text } = useLocale();
+  const l2Visible = useL2Visible();
   const [heaterTarget, setHeaterTarget] = useState(state.controls.heaterTargetC);
   const initialPoints = useMemo<HeaterSchedulePoint[]>(() =>
     defaultSchedulePoints(state.controls.heaterTargetC), []);
@@ -649,9 +655,10 @@ export function HeaterNodeWidget({ state, feedback, onSend }: SharedProps) {
   const requestedSchedulePoints = useRef(new Set<string>());
   useEffect(() => setHeaterTarget(state.controls.heaterTargetC), [state.controls.heaterTargetC]);
   useEffect(() => {
+    if (!l2Visible) return;
     const timer = window.setInterval(() => setDiagnosticNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [l2Visible]);
   useEffect(() => {
     const remote = state.controls.heaterSchedule;
     if (remote.generation === 0 || loadedGeneration.current === remote.generation) return;

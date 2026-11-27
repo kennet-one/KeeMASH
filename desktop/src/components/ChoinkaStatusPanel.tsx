@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppServices } from "../core/appServices";
 import { useLocale } from "../i18n/locale";
 import { CHOINKA_STALE_MS, electrodeFaultKeys, formatPumpStartAge, type ChoinkaStatus } from "../lib/choinkaStatus";
+import { useL2Visible } from "../lib/l2visibility";
 import { feedbackClass, type CommandFeedback } from "../lib/commandFeedback";
 
 interface Props {
@@ -26,18 +27,22 @@ export function ChoinkaStatusPanel({ status, feedback, onSend }: Props) {
     try { await sender.current("choinka.status", automatic ? { quiet: true, trackFeedback: false } : undefined); }
     finally { running.current = false; setBusy(false); }
   }, []);
+  // L2 background mode: the age clock and the status refresh only tick while
+  // the window is visible; hidden-to-tray there is nobody to see the ages.
+  const l2Visible = useL2Visible();
   useEffect(() => {
+    if (!l2Visible) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [l2Visible]);
   // Inventory resync owns the initial/reconnect request; this only refreshes an
   // already observed application while its widget is mounted.
   const observed = status !== null;
   useEffect(() => {
-    if (!meshStatus.connected || !observed) return;
+    if (!l2Visible || !meshStatus.connected || !observed) return;
     const timer = window.setInterval(() => void refresh(true), 15_000);
     return () => window.clearInterval(timer);
-  }, [meshStatus.connected, observed, refresh]);
+  }, [l2Visible, meshStatus.connected, observed, refresh]);
 
   const age = status ? Math.max(0, now - status.receivedAt) : null;
   const stale = !meshStatus.connected || age === null || age > CHOINKA_STALE_MS;

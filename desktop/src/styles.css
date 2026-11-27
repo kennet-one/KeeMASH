@@ -3975,3 +3975,8 @@ button:disabled {
 .node-runtime-info { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .node-runtime-info small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .node-runtime-info button { flex: 0 0 28px; width: 28px; height: 28px; }
+
+/* L2 background mode: while the window is hidden to tray the whole UI tree is
+   detached from layout - zero paint, zero compositing, zero CSS animation
+   cost. The tree returns with one reflow when the window is shown again. */
+html.l2-hidden #root { display: none; }

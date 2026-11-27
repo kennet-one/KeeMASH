@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /**
@@ -18,6 +19,44 @@ export function onL2Visibility(
     return Promise.resolve(() => {});
   }
   return listen<boolean>("l2-visibility", (event) => callback(event.payload));
+}
+
+let cachedVisible = true;
+const hiddenListeners = new Set<(visible: boolean) => void>();
+let wirePromise: Promise<void> | null = null;
+
+function publish(visible: boolean) {
+  cachedVisible = visible;
+  for (const listener of hiddenListeners) listener(visible);
+}
+
+function ensureWired() {
+  if (!wirePromise) {
+    wirePromise = onL2Visibility(publish).then((unlisten) => {
+      // Keep the subscription alive for the whole app session.
+      void unlisten;
+    });
+  }
+  return wirePromise;
+}
+
+/** Is the main window currently visible? (cached; false in tray mode) */
+export function l2VisibleNow(): boolean {
+  return cachedVisible;
+}
+
+/** Subscribe to visibility changes; returns an unsubscribe function. */
+export function subscribeL2Visibility(callback: (visible: boolean) => void): () => void {
+  hiddenListeners.add(callback);
+  void ensureWired();
+  return () => hiddenListeners.delete(callback);
+}
+
+/** React hook: true while the window is visible, false while hidden to tray. */
+export function useL2Visible(): boolean {
+  const [visible, setVisible] = useState(cachedVisible);
+  useEffect(() => subscribeL2Visibility(setVisible), []);
+  return visible;
 }
 
 /** Interval the L2 background (hidden) mode uses for mesh telemetry polls. */

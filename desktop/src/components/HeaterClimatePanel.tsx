@@ -102,9 +102,10 @@ export function HeaterClimatePanel({ state }: { state: LegacyState }) {
   }, [app.meshStatus.connected, heaterMac, connectionKey, profile.meshTelemetryIntervalMs, l2Visible]);
 
   useEffect(() => {
+    if (!l2Visible) return;
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [l2Visible]);
 
   const connected = app.meshStatus.connected;
   const receiptAge = climate ? Math.max(0, now - climate.receivedAt) / 1_000 : Infinity;

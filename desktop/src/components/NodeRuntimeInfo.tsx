@@ -3,15 +3,34 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { useAppServices } from "../core/appServices";
 import { useLocale } from "../i18n/locale";
 import { bridge } from "../lib/bridge";
+import { l2VisibleNow, subscribeL2Visibility } from "../lib/l2visibility";
 import { formatUptime, updateUptime, type UptimeAnchor, type UptimePeer } from "../lib/nodeUptime";
 
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let now = Date.now();
+function startClock() {
+  if (timer) return;
+  now = Date.now();
+  timer = setInterval(() => { now = Date.now(); listeners.forEach(notify => notify()); }, 1000);
+}
+function stopClock() {
+  if (!timer) return;
+  clearInterval(timer);
+  timer = undefined;
+}
+// L2 background mode: the shared uptime clock pauses while hidden to tray -
+// nobody sees ages, and the webview renderer stops waking every second.
+void subscribeL2Visibility((visible) => {
+  if (visible) { if (listeners.size > 0) startClock(); } else stopClock();
+});
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  if (!timer) { now = Date.now(); timer = setInterval(() => { now = Date.now(); listeners.forEach(notify => notify()); }, 1000); }
-  return () => { listeners.delete(listener); if (!listeners.size) { clearInterval(timer); timer = undefined; } };
+  if (l2VisibleNow()) startClock();
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) stopClock();
+  };
 }
 
 export function NodeRuntimeInfo({ nodeId }: { nodeId: string }) {

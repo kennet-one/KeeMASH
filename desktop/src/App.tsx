@@ -25,6 +25,7 @@ import {
 } from "./lib/protocol";
 import { applyTypedSensorEvent, markTypedSensorsDisconnected, reconcileTypedSensorInventory } from "./lib/typedSensors";
 import { mergeMeshInventory } from "./lib/meshInventory";
+import { useL2Visible } from "./lib/l2visibility";
 import type { CccDaemonStatus, GpuPolicyPreset, GpuResidencySnapshot, GraphicsRuntimeStatus, LocalUpdateStatus, MemoryTestStatus, ProcessIdentity, ResourceSample, RootStatus, SerialPortInfo, SerialStatus, WeatherSnapshot } from "./types";
 
 const sleep = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
@@ -39,6 +40,13 @@ function AppController() {
   const { profile, runtimeState } = useWorkspace();
   const [ports, setPorts] = useState<SerialPortInfo[]>([]);
   const [selectedPort, setSelectedPort] = useState(() => localStorage.getItem("keemash.serial.port") ?? "COM4");
+  // L2 background mode: false while hidden to tray - pauses UI-side timers.
+  const l2Visible = useL2Visible();
+  // ...and detaches the whole UI tree: no paint, no compositing, no CSS
+  // animations while hidden (the renderer/GPU processes go idle).
+  useEffect(() => {
+    document.documentElement.classList.toggle("l2-hidden", !l2Visible);
+  }, [l2Visible]);
   const [serialStatus, setSerialStatus] = useState<SerialStatus>({ connected: false, path: null, baudRate: 115200, error: null });
   const [meshStatus, setMeshStatus] = useState<RootStatus>({ connected: false, paired: false, transport: "none", rootIdentity: null, address: null, security: "unpaired", latencyMs: null, reconnectPhase: "discovering", lastError: null });
   const meshConnectedRef = useRef(false);
@@ -365,7 +373,9 @@ function AppController() {
     const removeNodeLatency = bridge.mesh.onLatency((event) => {
       if (meshConnectedRef.current) recordNodeLatency(event);
     });
-    const latencyTimer = window.setInterval(() => void latencyRefresh.tick(Date.now()), 1000);
+    // L2 background mode: latency ticking only matters while visible; the
+    // interval dies in tray and resumes (with a fresh tick) on show.
+    const latencyTimer = l2Visible ? window.setInterval(() => void latencyRefresh.tick(Date.now()), 1000) : 0;
     const removeWeather = bridge.weather.onSnapshot(setWeather);
     const removeUpdate = bridge.updates.onStatus((status) => { setUpdateStatus(status); setUpdateError(null); });
     return () => {
@@ -385,7 +395,7 @@ function AppController() {
       removeWeather();
       removeUpdate();
     };
-  }, [addEntry, cancelRefresh, clearFeedbackTimers, finishFeedback, refreshAll, refreshWeather, text]);
+  }, [addEntry, cancelRefresh, clearFeedbackTimers, finishFeedback, refreshAll, refreshWeather, text, l2Visible]);
 
   const monitorActive = runtimeState("monitor") === "active" || runtimeState("monitor") === "background";
   useEffect(() => {
@@ -409,9 +419,10 @@ function AppController() {
         .finally(() => { if (request === generation) inFlight = false; });
     };
     refresh();
-    const timer = window.setInterval(refresh, memoryTest?.state === "running" || memoryTest?.state === "allocating" ? 1_000 : 10_000);
+    // L2 background mode: no memory-test polling while hidden to tray.
+    const timer = l2Visible ? window.setInterval(refresh, memoryTest?.state === "running" || memoryTest?.state === "allocating" ? 1_000 : 10_000) : 0;
     return () => { active = false; window.clearInterval(timer); };
-  }, [memoryTest?.state, monitorActive]);
+  }, [memoryTest?.state, monitorActive, l2Visible]);
 
   const refreshCcc = useCallback(async () => {
     if (cccFlightRef.current) return cccFlightRef.current;
@@ -428,11 +439,11 @@ function AppController() {
     try { await flight; } finally { if (cccFlightRef.current === flight) cccFlightRef.current = null; }
   }, [text]);
   useEffect(() => {
-    if (!monitorActive) return;
+    if (!monitorActive || !l2Visible) return;
     void refreshCcc();
     const timer = window.setInterval(() => void refreshCcc(), 5_000);
     return () => window.clearInterval(timer);
-  }, [monitorActive, refreshCcc]);
+  }, [monitorActive, refreshCcc, l2Visible]);
 
   const refreshGpuResidency = useCallback(async () => {
     if (gpuFlightRef.current) return gpuFlightRef.current;
@@ -451,11 +462,11 @@ function AppController() {
     try { await flight; } finally { if (gpuFlightRef.current === flight) gpuFlightRef.current = null; }
   }, []);
   useEffect(() => {
-    if (!monitorActive) return;
+    if (!monitorActive || !l2Visible) return;
     void refreshGpuResidency();
     const timer = window.setInterval(() => void refreshGpuResidency(), Math.max(1_000, profile.telemetryIntervalMs));
     return () => window.clearInterval(timer);
-  }, [monitorActive, profile.telemetryIntervalMs, refreshGpuResidency]);
+  }, [monitorActive, profile.telemetryIntervalMs, refreshGpuResidency, l2Visible]);
 
   const refreshGraphicsRuntime = useCallback(async () => {
     if (graphicsFlightRef.current) return graphicsFlightRef.current;
@@ -471,11 +482,12 @@ function AppController() {
     try { await flight; } finally { if (graphicsFlightRef.current === flight) graphicsFlightRef.current = null; }
   }, []);
   useEffect(() => {
+    if (!l2Visible) return;
     void refreshGraphicsRuntime();
     const stop = bridge.graphics.onStatus((status) => { setGraphicsRuntime(status); setGraphicsRuntimeError(null); });
     const timer = window.setInterval(() => void refreshGraphicsRuntime(), 5_000);
     return () => { stop(); window.clearInterval(timer); };
-  }, [refreshGraphicsRuntime]);
+  }, [refreshGraphicsRuntime, l2Visible]);
 
   useEffect(() => { void checkLocalUpdate(); }, [checkLocalUpdate]);
   const transportConnected = meshStatus.connected || serialStatus.connected;

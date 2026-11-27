@@ -52,11 +52,28 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// L2 background mode: show+focus the main window and tell the renderer it is visible.
 fn show_main_window(app: &AppHandle) {
+    l2_apply_background(app, false);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
         let _ = app.emit("l2-visibility", true);
+    }
+}
+
+/// L2 background mode: relax the Rust-side samplers while the window is
+/// hidden. The mesh link, its maintenance loop and the tray tooltip keep
+/// running untouched - only the PC-hardware sampling (resources 1s -> 10s,
+/// GPU residency 3s -> paused) slows down; widgets refresh on show.
+fn l2_apply_background(app: &AppHandle, background: bool) {
+    let state = app.state::<AppState>();
+    state
+        .resources
+        .set_sample_interval_ms(if background { 10_000 } else { 1_000 });
+    if background {
+        state.gpu_residency.stop();
+    } else {
+        let _ = state.gpu_residency.start(Arc::clone(&state.resources));
     }
 }
 
@@ -1253,6 +1270,7 @@ pub fn run() {
                     .unwrap_or(false);
                 if has_tray && window.label() == "main" {
                     api.prevent_close();
+                    l2_apply_background(window.app_handle(), true);
                     let _ = window.hide();
                     let _ = window.app_handle().emit("l2-visibility", false);
                 }
