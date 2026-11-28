@@ -50,6 +50,14 @@ function AppController() {
   // animations while hidden (the renderer/GPU processes go idle).
   useEffect(() => {
     document.documentElement.classList.toggle("l2-hidden", !l2Visible);
+    l2VisibleRef.current = l2Visible;
+    // TelemetryStream phase 4: while hidden to tray the stream keeps the
+    // refs fresh but skips React state application; on show one setState
+    // flushes everything the hidden window accumulated.
+    if (l2Visible) {
+      setLegacyState(legacyRef.current);
+      setMeshInventory(meshInventoryRef.current);
+    }
   }, [l2Visible]);
   const [serialStatus, setSerialStatus] = useState<SerialStatus>({ connected: false, path: null, baudRate: 115200, error: null });
   const [meshStatus, setMeshStatus] = useState<RootStatus>({ connected: false, paired: false, transport: "none", rootIdentity: null, address: null, security: "unpaired", latencyMs: null, reconnectPhase: "discovering", lastError: null });
@@ -57,6 +65,7 @@ function AppController() {
   const serialConnectedRef = useRef(false);
   const [legacyState, setLegacyState] = useState<LegacyState>(initialLegacyState);
   const legacyRef = useRef(legacyState);
+  const l2VisibleRef = useRef(true);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
   const feedbackId = useRef(0);
@@ -310,8 +319,8 @@ function AppController() {
       const matched = matchingFeedback(commandFeedbackRef.current, token);
       const next = parseLegacyLine(legacyRef.current, line, matched[0]?.owner ?? null);
       legacyRef.current = next;
-      setLegacyState(next);
-      if (next.notificationKey) setToast(text(next.notificationKey));
+      if (l2VisibleRef.current) setLegacyState(next);
+      if (next.notificationKey && l2VisibleRef.current) setToast(text(next.notificationKey));
       if (next.commandError) {
         const key = next.commandError.code === "OFFLINE" ? "mesh.commandOffline" : next.commandError.code === "POWER_OFF" ? "mesh.commandPowerOff" : next.commandError.code === "TIMEOUT" ? "mesh.commandTimeout" : "mesh.commandRejected";
         setToast(text(key, { node: next.commandError.owner }));
@@ -354,7 +363,7 @@ function AppController() {
         const next = markTypedSensorsDisconnected(legacyRef.current);
         if (next !== legacyRef.current) {
           legacyRef.current = next;
-          setLegacyState(next);
+          if (l2VisibleRef.current) setLegacyState(next);
         }
       }
       if (!status.connected && !serialConnectedRef.current) cancelRefresh();
@@ -366,7 +375,7 @@ function AppController() {
       const next = reconcileTypedSensorInventory(legacyRef.current, meshInventoryRef.current);
       if (next !== legacyRef.current) {
         legacyRef.current = next;
-        setLegacyState(next);
+        if (l2VisibleRef.current) setLegacyState(next);
       }
     };
     const removeInventory = bridge.mesh.onInventory(applyInventory);
@@ -376,7 +385,7 @@ function AppController() {
       const next = applyTypedSensorEvent(legacyRef.current, event, meshInventoryRef.current);
       if (next !== legacyRef.current) {
         legacyRef.current = next;
-        setLegacyState(next);
+        if (l2VisibleRef.current) setLegacyState(next);
       }
     });
     const removeNodeLatency = bridge.mesh.onLatency((event) => {

@@ -50,8 +50,18 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// L2 background mode: show+focus the main window and tell the renderer it is visible.
-fn show_main_window(app: &AppHandle) {
+/// L2 background mode: show+focus the main window and tell the renderer it is
+/// visible. `user` marks explicit intent (tray "Показати", frontend l2-show);
+/// implicit triggers (single-instance second launch from any helper/updater
+/// spawn) must NOT steal the screen during a --start-hidden boot.
+fn show_main_window(app: &AppHandle, user: bool) {
+    if user {
+        START_HIDDEN_LATCH.store(false, std::sync::atomic::Ordering::Release);
+    } else if START_HIDDEN_LATCH.load(std::sync::atomic::Ordering::Acquire)
+        && HIDDEN_BOOT_GUARDED.load(std::sync::atomic::Ordering::Acquire)
+    {
+        return;
+    }
     l2_apply_background(app, false);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -94,13 +104,13 @@ fn install_l2_tray(app: &AppHandle, root: &RootService) -> Option<TrayIcon> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app_handle, event| match event.id.as_ref() {
-            "l2-show" => show_main_window(app_handle),
+            "l2-show" => show_main_window(app_handle, true),
             "l2-quit" => app_handle.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if matches!(event, TrayIconEvent::DoubleClick { .. }) {
-                show_main_window(tray.app_handle());
+                show_main_window(tray.app_handle(), true);
             }
         })
         .build(app)
@@ -139,8 +149,22 @@ struct AppState {
     runtime: Arc<RuntimeController>,
 }
 
+/// Process-lifetime latch for --start-hidden boots: the frontend's
+/// `frontend_ready` handshake must NOT re-show the window the shell already
+/// hid (the agent starts the app hidden precisely so it never covers the
+/// user's screen; the tray "Показати" restores it).
+static START_HIDDEN_LATCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+/// True only during the first ~10 s of a --start-hidden boot, while helper /
+/// updater children are expected to bounce the single-instance plugin.
+static HIDDEN_BOOT_GUARDED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 #[tauri::command]
 fn frontend_ready(app: AppHandle) -> Result<(), String> {
+    if START_HIDDEN_LATCH.load(std::sync::atomic::Ordering::Acquire) {
+        return Ok(());
+    }
     let window = app
         .get_webview_window("main")
         .ok_or("Main window was not created")?;
@@ -1180,6 +1204,15 @@ fn start_background_schedulers(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // TelemetryStream ops debug marker: proves the --start-hidden branch is
+    // reachable in the built binary (temporarily also from release builds).
+    if std::env::args().any(|arg| arg == "--start-hidden") {
+        let _ = std::fs::write(
+            r"C:\mtk-job\start-hidden.marker",
+            "hit
+",
+        );
+    }
     let resources = Arc::new(ResourceMonitor::default());
     let gpu_residency = Arc::new(GpuResidencyManager::default());
     let graphics = Arc::new(GraphicsRuntimeManager::default());
@@ -1194,7 +1227,7 @@ pub fn run() {
         // launch focuses the existing window instead of racing a second
         // process for the mesh link.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            show_main_window(app);
+            show_main_window(app, false);
         }))
         .plugin(tauri_plugin_store::Builder::default().build())
         .manage(AppState {
@@ -1229,14 +1262,39 @@ pub fn run() {
             // KEEMASH_START_HIDDEN=1 boots straight to tray (background
             // mode from the first frame): no window flash over whatever the
             // user is watching. The tray "Показати" restores it normally.
-            let start_hidden = std::env::var("KEEMASH_START_HIDDEN")
-                .map(|value| !value.is_empty() && value != "0")
-                .unwrap_or(false);
+            let start_hidden = std::env::args().any(|arg| arg == "--start-hidden");
+            if start_hidden {
+                START_HIDDEN_LATCH.store(true, std::sync::atomic::Ordering::Release);
+            }
             if let Some(window) = app.get_webview_window("main") {
                 if start_hidden {
                     l2_apply_background(app.handle(), true);
                     let _ = window.hide();
                     let _ = app.handle().emit("l2-visibility", false);
+                    // Bulletproof hidden boot: plugins, webview load events,
+                    // helper spawns and updater relaunches have all been
+                    // observed/rationalized to show windows. For the first
+                    // 10 s re-hide within 500 ms of any show, unless the
+                    // user (or the app) explicitly requested the window.
+                    HIDDEN_BOOT_GUARDED.store(true, std::sync::atomic::Ordering::Release);
+                    let guard = window.clone();
+                    let guard_app = app.handle().clone();
+                    thread::spawn(move || {
+                        for _ in 0..20 {
+                            thread::sleep(Duration::from_millis(500));
+                            if !START_HIDDEN_LATCH.load(std::sync::atomic::Ordering::Acquire) {
+                                break;
+                            }
+                            if guard.is_visible().unwrap_or(false) {
+                                let _ = guard.hide();
+                                l2_apply_background(&guard_app, true);
+                                let _ = guard_app.emit("l2-visibility", false);
+                            }
+                        }
+                        // Boot settled: a second launch (user double-click)
+                        // may show the window normally again.
+                        HIDDEN_BOOT_GUARDED.store(false, std::sync::atomic::Ordering::Release);
+                    });
                 } else {
                     let _ = window.show();
                     let fallback = window.clone();
