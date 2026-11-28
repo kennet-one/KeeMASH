@@ -49,7 +49,7 @@ const HTTPS_PORT: u16 = 443;
 const CREDENTIAL_TARGET: &str = "KeeMASH/KeeLink/root";
 const EXPECTED_ROOT_SPKI_SHA256: &str =
     "46247faf04cd4d6d98ad00f94c2ab28cb358f32ce4294c2af77039a7f63fbd1c";
-const ROOT_CERTIFICATE_PEM: &[u8] = include_bytes!("node0_https_servercert.pem");
+pub(crate) const ROOT_CERTIFICATE_PEM: &[u8] = include_bytes!("node0_https_servercert.pem");
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 const BLE_FALLBACK_DELAY: Duration = Duration::from_secs(3);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);

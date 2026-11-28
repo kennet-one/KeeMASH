@@ -20,6 +20,7 @@ fn main() {
         "admin_memory_test_stop",
         "admin_memory_diagnostic_open",
         "admin_update_install",
+        "admin_ota_upload",
         "admin_system_reboot_to_firmware",
         "admin_system_restart",
         "admin_system_shutdown",

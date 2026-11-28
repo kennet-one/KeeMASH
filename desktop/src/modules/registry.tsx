@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { Activity, BedDouble, BrainCircuit, Cable, CloudSun, CookingPot, Cpu, Droplets, Gauge, Heater, Lamp, LayoutDashboard, Lightbulb, ListTree, MemoryStick, Network, Radio, Search, ServerCog, Sparkles, TerminalSquare, Thermometer, TreePine } from "lucide-react";
+import { Activity, BedDouble, BrainCircuit, Cable, CircuitBoard, CloudSun, CookingPot, Cpu, Droplets, Gauge, Heater, Lamp, LayoutDashboard, Lightbulb, ListTree, MemoryStick, Network, Radio, Search, ServerCog, Sparkles, TerminalSquare, Thermometer, TreePine } from "lucide-react";
 import type { ModuleDefinition, WidgetDefinition } from "../core/moduleTypes";
 
 const Connection = lazy(() => import("./MainModuleWidgets").then((module) => ({ default: module.ConnectionModuleWidget })));
@@ -28,6 +28,7 @@ const CccDaemon = lazy(() => import("./MonitorModuleWidgets").then((module) => (
 const EnjoySearchWidget = lazy(() => import("../components/EnjoyWidgets").then((module) => ({ default: module.EnjoySearchWidget })));
 const EnjoyGraphWidget = lazy(() => import("../components/EnjoyWidgets").then((module) => ({ default: module.EnjoyGraphWidget })));
 const EnjoyInspectorWidget = lazy(() => import("../components/EnjoyWidgets").then((module) => ({ default: module.EnjoyInspectorWidget })));
+const FirmwareManager = lazy(() => import("../components/FirmwareManagerWidget").then((module) => ({ default: module.FirmwareManagerWidget })));
 
 const full = { lg: { w: 12, h: 4 }, md: { w: 8, h: 4 }, sm: { w: 4, h: 5 }, xs: { w: 1, h: 7 } };
 const mediumNode = { lg: { w: 6, h: 4 }, md: { w: 8, h: 4 }, sm: { w: 4, h: 5 }, xs: { w: 1, h: 7 } };
@@ -64,6 +65,7 @@ export const widgetDefinitions: WidgetDefinition[] = [
   { id: "enjoy.search", moduleId: "enjoy", title: "Knowledge search", description: "Search the KenULTRABIOS knowledge catalog", icon: Search, component: EnjoySearchWidget, singleton: true, sizes: full, capabilities: ["knowledge.read", "hardware.lowlevel"] },
   { id: "enjoy.graph", moduleId: "enjoy", title: "Knowledge graph", description: "Explore relationships and live module context", icon: BrainCircuit, component: EnjoyGraphWidget, singleton: true, sizes: full, capabilities: ["knowledge.read", "resources.read", "mesh.read", "hardware.lowlevel"] },
   { id: "enjoy.inspector", moduleId: "enjoy", title: "Inspector and What-if", description: "Inspect, simulate and invoke approved low-level workflows", icon: ListTree, component: EnjoyInspectorWidget, singleton: true, sizes: full, capabilities: ["knowledge.read", "mesh.command", "firmware.manage", "updates.manage", "hardware.lowlevel"] },
+  { id: "enjoy.firmware", moduleId: "enjoy", title: "Firmware manager", description: "Flash node0 and mesh children over HTTPS OTA", icon: CircuitBoard, component: FirmwareManager, singleton: true, sizes: full, capabilities: ["firmware.manage", "mesh.read"] },
 ];
 
 export const moduleDefinitions: ModuleDefinition[] = [

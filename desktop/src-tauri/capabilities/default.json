@@ -27,6 +27,7 @@
     "allow-admin-memory-test-stop",
     "allow-admin-memory-diagnostic-open",
     "allow-admin-update-install",
+    "allow-admin-ota-upload",
     "allow-admin-system-reboot-to-firmware",
     "allow-admin-system-restart",
     "allow-admin-system-shutdown",

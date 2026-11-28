@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-admin-ota-upload"
+description = "Enables the admin_ota_upload command without any pre-configured scope."
+commands.allow = ["admin_ota_upload"]
+
+[[permission]]
+identifier = "deny-admin-ota-upload"
+description = "Denies the admin_ota_upload command without any pre-configured scope."
+commands.deny = ["admin_ota_upload"]

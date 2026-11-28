@@ -6,6 +6,7 @@ mod hwinfo_shared;
 mod local_updater;
 mod memory_test;
 mod models;
+mod ota;
 mod process_control;
 mod resource_monitor;
 mod root_service;
@@ -839,6 +840,7 @@ fn is_admin_operation(operation: &str) -> bool {
             | "memory.test.stop"
             | "memory.diagnostic.open"
             | "updates.install"
+            | "ota.upload"
             | "system.rebootToFirmware"
             | "system.restart"
             | "system.shutdown"
@@ -912,10 +914,25 @@ fixed_admin_command!(admin_memory_test_start, "memory.test.start");
 fixed_admin_command!(admin_memory_test_stop, "memory.test.stop");
 fixed_admin_command!(admin_memory_diagnostic_open, "memory.diagnostic.open");
 fixed_admin_command!(admin_update_install, "updates.install");
+fixed_admin_command!(admin_ota_upload, "ota.upload");
 fixed_admin_command!(admin_system_reboot_to_firmware, "system.rebootToFirmware");
 fixed_admin_command!(admin_system_restart, "system.restart");
 fixed_admin_command!(admin_system_shutdown, "system.shutdown");
 fixed_admin_command!(admin_system_cancel_power, "system.cancelPower");
+
+/// Resolves the node0 HTTPS base address from the root service status.
+///
+/// The OTA client talks straight to node0 over HTTPS, so it works even while
+/// the mesh WebSocket link is reconnecting; only the last known address is
+/// required.
+fn root_address(state: &State<'_, AppState>) -> Result<String, String> {
+    state
+        .root
+        .status()
+        .address
+        .filter(|address| !address.trim().is_empty())
+        .ok_or_else(|| "node0 address is unknown (root service has no link)".into())
+}
 
 async fn runtime_dispatch_inner(
     app: AppHandle,
@@ -1136,6 +1153,73 @@ async fn runtime_dispatch_inner(
         "updates.install" => {
             local_update_install(&app, &state)?;
             Ok(serde_json::Value::Null)
+        }
+        "ota.status" => {
+            let address = root_address(&state)?;
+            let status = tauri::async_runtime::spawn_blocking(move || {
+                crate::ota::local_status(&address)
+            })
+            .await
+            .map_err(|error| format!("OTA status worker failed: {error}"))??;
+            Ok(status)
+        }
+        "ota.remoteStatus" => {
+            let mac = request
+                .payload
+                .get("mac")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .ok_or("ota.remoteStatus requires a mac payload")?;
+            let address = root_address(&state)?;
+            let status = tauri::async_runtime::spawn_blocking(move || {
+                crate::ota::remote_status(&address, &mac)
+            })
+            .await
+            .map_err(|error| format!("OTA remote status worker failed: {error}"))??;
+            Ok(status)
+        }
+        "ota.upload" => {
+            let target = request
+                .payload
+                .get("target")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .ok_or("ota.upload requires a target payload")?;
+            let mac = request
+                .payload
+                .get("mac")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned);
+            let path = request
+                .payload
+                .get("path")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .ok_or("ota.upload requires a firmware path payload")?;
+            let pin = request
+                .payload
+                .get("pin")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .ok_or("ota.upload requires the OTA PIN")?;
+            let address = root_address(&state)?;
+            let record_target = target.clone();
+            let record_mac = mac.clone();
+            let outcome = tauri::async_runtime::spawn_blocking(move || {
+                crate::ota::upload(&address, &target, mac.as_deref(), &path, &pin)
+            })
+            .await
+            .map_err(|error| format!("OTA upload worker failed: {error}"))??;
+            state.runtime.record(
+                "ota",
+                serde_json::json!({
+                    "operation": "ota.upload",
+                    "target": record_target,
+                    "mac": record_mac,
+                    "ok": true,
+                }),
+            );
+            Ok(outcome)
         }
         "system.rebootToFirmware" => {
             require_native_confirmation(
@@ -1399,6 +1483,7 @@ pub fn run() {
             admin_memory_test_stop,
             admin_memory_diagnostic_open,
             admin_update_install,
+            admin_ota_upload,
             admin_system_reboot_to_firmware,
             admin_system_restart,
             admin_system_shutdown,
@@ -1439,7 +1524,19 @@ pub fn run() {
                     // would keep its hidden-mode workload gated off. Focus
                     // implies visible: sync the L2 state exactly once per
                     // hidden->visible transition.
-                    show_main_window(window.app_handle(), true);
+                    //
+                    // Exception: a --start-hidden boot still receives an
+                    // initial OS focus grant (a freshly launched process is
+                    // a foreground candidate). That is boot noise, not an
+                    // external show: showing here would flash the window
+                    // over whatever the user watches AND clear the hidden
+                    // latch, killing the boot re-hide guard. Restore the
+                    // hidden flag and let the guard finish its 10 s window.
+                    if HIDDEN_BOOT_GUARDED.load(std::sync::atomic::Ordering::Acquire) {
+                        L2_HIDDEN.store(true, std::sync::atomic::Ordering::Release);
+                    } else {
+                        show_main_window(window.app_handle(), true);
+                    }
                 }
                 _ => {}
             }

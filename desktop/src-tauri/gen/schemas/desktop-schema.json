@@ -243,6 +243,12 @@
           "markdownDescription": "Enables the admin_memory_test_stop command without any pre-configured scope."
         },
         {
+          "description": "Enables the admin_ota_upload command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-admin-ota-upload",
+          "markdownDescription": "Enables the admin_ota_upload command without any pre-configured scope."
+        },
+        {
           "description": "Enables the admin_process_close command without any pre-configured scope.",
           "type": "string",
           "const": "allow-admin-process-close",
@@ -427,6 +433,12 @@
           "type": "string",
           "const": "deny-admin-memory-test-stop",
           "markdownDescription": "Denies the admin_memory_test_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the admin_ota_upload command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-admin-ota-upload",
+          "markdownDescription": "Denies the admin_ota_upload command without any pre-configured scope."
         },
         {
           "description": "Denies the admin_process_close command without any pre-configured scope.",

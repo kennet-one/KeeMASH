@@ -1,6 +1,6 @@
 [package]
 name = "keemash-desktop"
-version = "0.15.15"
+version = "0.15.16"
 description = "Modern KeeMASH desktop command center"
 authors = ["kennet-one"]
 edition = "2021"

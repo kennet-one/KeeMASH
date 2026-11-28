@@ -18,7 +18,7 @@ const MAX_INSTANCES_PER_WORKSPACE: usize = 64;
 const MAX_LAYOUT_ITEMS_PER_BREAKPOINT: usize = 64;
 const MAX_PROFILE_STRING_BYTES: usize = 160;
 const DEFAULT_TELEMETRY_INTERVAL_MS: u64 = 1_000;
-const CURRENT_CAPABILITY_EPOCH: u8 = 1;
+const CURRENT_CAPABILITY_EPOCH: u8 = 2;
 const CURRENT_WORKSPACE_EPOCH: u8 = 1;
 const SENSITIVE_CAPABILITIES: &[&str] = &[
     "hardware.lowlevel",
@@ -850,6 +850,11 @@ fn migrate_capability_grants(profile: &mut WorkspaceProfileV2) {
             }
         }
     }
+    // Epoch 2: the enjoy module owns the firmware manager (OTA v3).
+    let grants = profile.grants.entry("enjoy".into()).or_default();
+    if !grants.iter().any(|item| item == "firmware.manage") {
+        grants.push("firmware.manage".into());
+    }
     profile.capability_epoch = CURRENT_CAPABILITY_EPOCH;
 }
 
@@ -996,7 +1001,8 @@ fn operation_owner(operation: &str) -> Option<&'static str> {
         | "serial.status" | "serial.open" | "serial.close" | "serial.send" | "weather.refresh" => {
             "main"
         }
-        "kenultra.load" | "updates.check" | "updates.install" => "enjoy",
+        "kenultra.load" | "updates.check" | "updates.install" | "ota.status"
+        | "ota.remoteStatus" | "ota.upload" => "enjoy",
         "resources.sample"
         | "gpu.residency.snapshot"
         | "gpu.residency.setProcessPolicy"
@@ -1057,6 +1063,7 @@ fn operation_capabilities(operation: &str) -> Option<&'static [&'static str]> {
         | "system.cancelPower" => &["hardware.lowlevel"],
         "ccc.start" | "ccc.stop" | "ccc.restart" => &["hardware.lowlevel"],
         "weather.refresh" => &["weather.read", "network.external"],
+        "ota.status" | "ota.remoteStatus" | "ota.upload" => &["firmware.manage"],
         "kenultra.load" => &["knowledge.read"],
         "updates.check" | "updates.install" => &["updates.manage"],
         _ => return None,

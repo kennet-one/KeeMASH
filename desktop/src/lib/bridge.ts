@@ -95,6 +95,11 @@ const tauriBridge: KeeMashBridge = {
     install: () => dispatch("updates.install"),
     onStatus: (listener) => eventSubscription("update-status", listener),
   },
+  ota: {
+    localStatus: () => dispatch("ota.status"),
+    remoteStatus: (mac) => dispatch("ota.remoteStatus", { mac }),
+    upload: (request) => dispatch("ota.upload", { ...request }),
+  },
   system: {
     rebootToFirmware: () => dispatch("system.rebootToFirmware"),
     restart: () => dispatch("system.restart"),
@@ -124,6 +129,7 @@ const ADMIN_COMMANDS: Readonly<Record<string, string>> = Object.freeze({
   "memory.test.stop": "admin_memory_test_stop",
   "memory.diagnostic.open": "admin_memory_diagnostic_open",
   "updates.install": "admin_update_install",
+  "ota.upload": "admin_ota_upload",
   "system.rebootToFirmware": "admin_system_reboot_to_firmware",
   "system.restart": "admin_system_restart",
   "system.shutdown": "admin_system_shutdown",
@@ -370,6 +376,21 @@ const mockBridge: KeeMashBridge = {
     check: async () => mockUpdate,
     install: async () => undefined,
     onStatus: () => () => undefined,
+  },
+  ota: {
+    localStatus: async () => ({
+      enabled: true,
+      busy: false,
+      update_size: 0,
+      running_label: "ota_0",
+      update_label: "ota_1",
+      app_version: "mock",
+      rollback_state: "ok",
+    }),
+    remoteStatus: async () => ({ supported: true, route_ready: true, v2_ready: true }),
+    upload: async () => {
+      throw new Error("Firmware flashing requires the installed KeeMASH application");
+    },
   },
   system: {
     rebootToFirmware: async () => undefined,

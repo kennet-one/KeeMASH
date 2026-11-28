@@ -4051,3 +4051,223 @@ html.l2-hidden #root { display: none; }
 .motion-full .power-led-console.is-on:not(.feedback-sending):not(.feedback-awaiting) .power-led-icon { animation-iteration-count: 6; }  /* 6 x 2.8s = 16.8s */
 .edge-drop { animation-iteration-count: 6; }                                        /* hub-breathe 6 x 2.8s = 16.8s */
 .warp-streaks i { animation-iteration-count: 25; }                                /* 25 x 0.56s = 14s */
+
+/* Firmware manager widget (enjoy.firmware) */
+.firmware-manager-widget {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.firmware-manager-widget header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.firmware-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.firmware-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 14px;
+  margin: 8px 0 0;
+}
+
+.firmware-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 4px 2px;
+}
+
+.firmware-facts dt {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.firmware-facts dd {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.firmware-facts dd code {
+  font-size: 11px;
+  color: var(--green);
+}
+
+.firmware-facts .is-warning dd {
+  color: var(--yellow);
+}
+
+.firmware-manager-widget section {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+}
+
+.firmware-target {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.firmware-target label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.firmware-target label.is-active {
+  border-color: var(--cyan);
+  color: var(--text);
+  background: var(--cyan-dark);
+}
+
+.firmware-target input {
+  accent-color: var(--cyan);
+}
+
+.firmware-child-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.firmware-child-row select {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--surface-2);
+  font-size: 12px;
+  min-width: 190px;
+}
+
+.firmware-route {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+
+.firmware-route.is-ready { color: var(--green); background: var(--green-dark); }
+.firmware-route.is-missing { color: var(--red); background: rgba(240, 113, 120, .12); }
+
+.firmware-error-inline { color: var(--red); display: inline-flex; }
+
+.firmware-field {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.firmware-field > span {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.firmware-field input {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px 9px;
+  color: var(--text);
+  background: var(--surface-2);
+  font-size: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.firmware-field input:focus {
+  outline: 1px solid var(--cyan);
+}
+
+.firmware-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.firmware-flash-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--green);
+  border-radius: 6px;
+  padding: 8px 14px;
+  color: var(--green);
+  background: var(--green-dark);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.firmware-flash-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.firmware-flash-button.is-armed {
+  border-color: var(--red);
+  color: var(--red);
+  background: rgba(240, 113, 120, .14);
+  animation: firmware-arm-pulse 1s ease-in-out infinite;
+}
+
+@keyframes firmware-arm-pulse {
+  50% { box-shadow: 0 0 0 4px rgba(240, 113, 120, .18); }
+}
+
+.firmware-armed-hint { color: var(--red); font-size: 11px; }
+
+.firmware-result {
+  margin: 10px 0 0;
+  color: var(--green);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.firmware-error {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--red);
+  font-size: 12px;
+  word-break: break-word;
+  flex-wrap: wrap;
+}
+
+.firmware-error small { color: var(--muted); }
+
+.firmware-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}

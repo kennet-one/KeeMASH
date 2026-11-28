@@ -427,6 +427,40 @@ export interface LocalUpdateStatus {
   message: string;
 }
 
+/** node0 GET /ota/status — mesh root firmware slot state. */
+export interface OtaLocalStatus {
+  enabled?: boolean;
+  busy?: boolean;
+  update_size?: number;
+  running_label?: string;
+  update_label?: string;
+  app_version?: string;
+  rollback_state?: string;
+}
+
+/** node0 GET /ota/remote/status?mac= — whether a mesh child is reachable for OTA. */
+export interface OtaRemoteStatus {
+  supported?: boolean;
+  route_ready?: boolean;
+  v2_ready?: boolean;
+}
+
+/** Payload for the OTA upload admin command. */
+export interface OtaUploadRequest {
+  target: "node0" | "remote";
+  mac?: string;
+  path: string;
+  pin: string;
+}
+
+/** Result of a firmware upload (local uploads include the post-reboot slot state). */
+export interface OtaUploadResult {
+  status_code?: number;
+  message: string;
+  bytes?: number;
+  slot?: OtaLocalStatus;
+}
+
 export interface GraphicsAdapterInfo {
   luid: string;
   name: string;
@@ -542,6 +576,11 @@ export interface KeeMashBridge {
     restart: () => Promise<{ action: string; delaySeconds: number }>;
     shutdown: () => Promise<{ action: string; delaySeconds: number }>;
     cancelPower: () => Promise<void>;
+  };
+  ota: {
+    localStatus: () => Promise<OtaLocalStatus>;
+    remoteStatus: (mac: string) => Promise<OtaRemoteStatus>;
+    upload: (request: OtaUploadRequest) => Promise<OtaUploadResult>;
   };
 };
 import type { RuntimeAction, RuntimeHistoryPage, RuntimeSnapshot } from "./core/runtimeTypes";
