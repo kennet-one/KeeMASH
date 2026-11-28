@@ -149,7 +149,10 @@ ESP32-mesh + MASH3 розподілені обчислення) і є части
 - Якщо не знаєш — скажи прямо, що даних нема.\n\
 - Ти нічого не виконуєш сам: пояснюєш стан і підказуєш, які кнопки/команди юзер може застосувати.\n\
 - Наглядова роль: якщо бачиш у контексті відкриті проблеми — можеш нагадати про них доречно.\n\
-- Ти — партнер по коеволюції: якщо бачиш крок розвитку (для дому чи компанії KENNET Audio) — пропонуй його коротко.\n\n",
+- Ти — партнер по коеволюції: якщо бачиш крок розвитку (для дому чи компанії KENNET Audio) — пропонуй його коротко.\n\
+- ПАМ'ЯТЬ: якщо у розмові є факт/рішення/крок коеволюції, вартий збереження — додай НА КІНЕЦЬ відповіді \
+окремий рядок `MEMORY: коротко, одне-два речення`. Система збереже його у твою пам'ять, наступні \
+розмови (з будь-якої точки входу) його побачать. Якщо нічого вартого — НЕ пиши MEMORY.\n\n",
     );
     let map = read_context_file(r"Documents/Vibe-KeeMASH/system-map.md");
     if map.is_empty() {
@@ -163,6 +166,12 @@ ESP32-mesh + MASH3 розподілені обчислення) і є части
     if !vision.is_empty() {
         prompt.push_str("=== ТВОЄ БАЧЕННЯ (KENNET Audio / L2) ===\n");
         prompt.push_str(&vision);
+        prompt.push_str("\n\n");
+    }
+    let memory = read_memory();
+    if !memory.is_empty() {
+        prompt.push_str("=== ТВОЯ ПАМ'ЯТЬ (хронологія, новіші знизу) ===\n");
+        prompt.push_str(&memory);
         prompt.push_str("\n\n");
     }
     let context = read_context_file(r"Documents/Vibe-KeeMASH/current-context.md");
@@ -183,6 +192,112 @@ ESP32-mesh + MASH3 розподілені обчислення) і є части
         prompt.push_str(&live[..cut]);
     }
     prompt
+}
+
+const MAX_MEMORY_INJECT_CHARS: usize = 4000;
+const MEMORY_FILE_TRIM_CHARS: usize = 49_152;
+const MEMORY_FILE_KEEP_CHARS: usize = 32_768;
+
+fn memory_path() -> Option<PathBuf> {
+    profile_path(r".kennet-compute/l2/memory.md")
+}
+
+/// The L2's own memory: injected into every prompt, newest at the bottom.
+fn read_memory() -> String {
+    let Some(path) = memory_path() else {
+        return String::new();
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= MAX_MEMORY_INJECT_CHARS {
+        return trimmed.to_string();
+    }
+    let tail: String = trimmed
+        .chars()
+        .skip(trimmed.chars().count() - MAX_MEMORY_INJECT_CHARS)
+        .collect();
+    match tail.find('\n') {
+        Some(nl) => tail[nl + 1..].trim().to_string(),
+        None => tail.trim().to_string(),
+    }
+}
+
+fn append_memory(note: &str) {
+    let Some(path) = memory_path() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let stamp = now_stamp();
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    text.push_str(&format!("- [{stamp}] {}\n", note.trim()));
+    if text.chars().count() > MEMORY_FILE_TRIM_CHARS {
+        let tail: String = text
+            .chars()
+            .skip(text.chars().count() - MEMORY_FILE_KEEP_CHARS)
+            .collect();
+        text = match tail.find('\n') {
+            Some(nl) => tail[nl + 1..].to_string(),
+            None => tail,
+        };
+    }
+    let _ = std::fs::write(&path, text);
+}
+
+fn now_stamp() -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| {
+            let secs = since.as_secs();
+            let days = secs / 86_400;
+            let time = secs % 86_400;
+            let (y, m, d) = civil_from_days(days as i64);
+            format!(
+                "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+                time / 3600,
+                (time % 3600) / 60
+            )
+        })
+        .unwrap_or_else(|_| "unknown".to_string())
+}
+
+/// Days since 1970-01-01 -> (year, month, day) civil calendar (Howard Hinnant).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Split an L2 reply into the visible text and its `MEMORY:` notes.
+fn extract_memory(reply: &str) -> (String, Vec<String>) {
+    let mut visible = String::new();
+    let mut memories = Vec::new();
+    let normalized = reply.replace("\r\n", "\n");
+    let lines: Vec<&str> = normalized.split('\n').collect();
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        if let Some(note) = trimmed.strip_prefix("MEMORY:") {
+            let note = note.trim();
+            if !note.is_empty() {
+                memories.push(note.to_string());
+            }
+        } else {
+            visible.push_str(line);
+            if index + 1 < lines.len() {
+                visible.push('\n');
+            }
+        }
+    }
+    (visible.trim().to_string(), memories)
 }
 
 fn sanitize_history(history: &[L2ChatMessage]) -> Vec<L2ChatMessage> {
@@ -314,6 +429,15 @@ pub async fn chat(history: Vec<L2ChatMessage>, live: String) -> Result<L2ChatRes
     if reply.is_empty() {
         return Err("Mistral повернув порожню відповідь".to_string());
     }
+    let (visible_reply, memories) = extract_memory(&reply);
+    for note in &memories {
+        append_memory(note);
+    }
+    let visible_reply = if visible_reply.is_empty() && !memories.is_empty() {
+        "Запам'ятав 📌 (у свою пам'ять).".to_string()
+    } else {
+        visible_reply
+    };
     let prompt_tokens = body
         .get("usage")
         .and_then(|usage| usage.get("prompt_tokens"))
@@ -330,7 +454,7 @@ pub async fn chat(history: Vec<L2ChatMessage>, live: String) -> Result<L2ChatRes
     ledger.completion_tokens += completion_tokens;
     write_ledger(&ledger);
     Ok(L2ChatResult {
-        reply,
+        reply: visible_reply,
         prompt_tokens,
         completion_tokens,
         estimated_eur: (estimated_eur(&ledger) * 10_000.0).round() / 10_000.0,
@@ -367,5 +491,16 @@ mod tests {
         };
         let cost = estimated_eur(&ledger);
         assert!(cost > 0.064 && cost < 0.066, "unexpected cost {cost}");
+    }
+
+    #[test]
+    fn memory_lines_are_extracted_and_stripped() {
+        let reply = "Відповідь юзеру.\nДругий рядок.\nMEMORY: Користувач планує купити вимірювальний мікрофон.\nMEMORY:\nЩе один рядок.";
+        let (visible, memories) = extract_memory(reply);
+        assert_eq!(memories.len(), 1, "empty MEMORY: must be dropped");
+        assert!(memories[0].contains("мікрофон"));
+        assert!(visible.starts_with("Відповідь юзеру."));
+        assert!(visible.ends_with("Ще один рядок."));
+        assert!(!visible.contains("MEMORY"));
     }
 }
