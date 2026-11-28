@@ -239,7 +239,7 @@ pub fn status() -> L2ChatStatus {
         requests: ledger.requests,
         prompt_tokens: ledger.prompt_tokens,
         completion_tokens: ledger.completion_tokens,
-        estimated_eur: (estimated_eur(&ledger) * 100.0).round() / 100.0,
+        estimated_eur: (estimated_eur(&ledger) * 10_000.0).round() / 10_000.0,
     }
 }
 
@@ -322,7 +322,7 @@ pub async fn chat(history: Vec<L2ChatMessage>, live: String) -> Result<L2ChatRes
         reply,
         prompt_tokens,
         completion_tokens,
-        estimated_eur: (estimated_eur(&ledger) * 100.0).round() / 100.0,
+        estimated_eur: (estimated_eur(&ledger) * 10_000.0).round() / 10_000.0,
     })
 }
 
