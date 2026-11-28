@@ -26,7 +26,6 @@ export interface AppServices {
   legacyState: LegacyState;
   weather: WeatherSnapshot | null;
   weatherLoading: boolean;
-  entries: ConsoleEntry[];
   commandFeedback: Record<string, CommandFeedback>;
   busy: boolean;
   autoRefresh: boolean;

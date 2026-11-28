@@ -863,7 +863,10 @@ async fn run_wss(
         },
     );
 
-    let mut maintenance = tokio::time::interval(Duration::from_millis(100));
+    // TelemetryStream phase 3: 250 ms maintenance granularity still serves
+    // the 5 s command deadline and 15 s heartbeat timeout with margin, but
+    // cuts the idle wakeups from 10/s to 4/s on the live WSS loop.
+    let mut maintenance = tokio::time::interval(Duration::from_millis(250));
     maintenance.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {

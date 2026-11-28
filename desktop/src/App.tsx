@@ -12,6 +12,7 @@ import { preferredStartupPort } from "./lib/serialStartup";
 import { Coalescer } from "./lib/telemetryStream";
 import { CADENCE, useCadence } from "./lib/cadence";
 import { appendResourceSample, setGpuResidencySnapshot } from "./lib/monitorStore";
+import { appendConsoleLine } from "./lib/consoleStore";
 import { clearNodeLatencies, recordNodeLatency, latencyRefresh, setLatencyConnection } from "./lib/nodeLatency";
 import {
   commandDeadlineAction,
@@ -58,8 +59,6 @@ function AppController() {
   const legacyRef = useRef(legacyState);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
-  const [entries, setEntries] = useState<ConsoleEntry[]>([]);
-  const entryId = useRef(0);
   const feedbackId = useRef(0);
   const [commandFeedback, setCommandFeedback] = useState<Record<string, CommandFeedback>>({});
   const commandFeedbackRef = useRef<Record<string, CommandFeedback>>({});
@@ -96,8 +95,10 @@ function AppController() {
   const updateFlightRef = useRef<Promise<void> | null>(null);
   const updateGenerationRef = useRef(0);
 
+  // TelemetryStream phase 3: console lines go straight to the external
+  // store - a log batch no longer re-renders the whole app tree.
   const addEntry = useCallback((direction: ConsoleEntry["direction"], value: string) => {
-    setEntries((current) => [...current.slice(-299), { id: ++entryId.current, timestamp: Date.now(), direction, text: value }]);
+    appendConsoleLine(direction, value);
   }, []);
 
   const replaceCommandFeedback = useCallback((next: Record<string, CommandFeedback>) => {
@@ -689,10 +690,10 @@ function AppController() {
   }, [text]);
 
   const services = useMemo<AppServices>(() => ({
-    ports, selectedPort, serialStatus: { connected: transportConnected, path: meshStatus.connected ? `KeeLink ${meshStatus.transport.toUpperCase()}` : serialStatus.path, baudRate: serialStatus.baudRate, error: meshStatus.lastError ?? serialStatus.error }, meshStatus, meshInventory, legacyState, weather, weatherLoading, entries, commandFeedback, busy, autoRefresh, autoRefreshMinutes, debugEnabled, updateStatus, updateBusy, updateError, memoryTest, systemPowerPending, cccStatus, cccBusy, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError,
+    ports, selectedPort, serialStatus: { connected: transportConnected, path: meshStatus.connected ? `KeeLink ${meshStatus.transport.toUpperCase()}` : serialStatus.path, baudRate: serialStatus.baudRate, error: meshStatus.lastError ?? serialStatus.error }, meshStatus, meshInventory, legacyState, weather, weatherLoading, commandFeedback, busy, autoRefresh, autoRefreshMinutes, debugEnabled, updateStatus, updateBusy, updateError, memoryTest, systemPowerPending, cccStatus, cccBusy, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError,
     setSelectedPort, refreshPorts: () => void refreshPorts(), openSerial: () => void openSerial(), closeSerial: () => void closeSerial(), pairRoot: () => void pairRoot(), revokeRoot, refreshAll: () => void refreshAll(), setAutoRefresh, setAutoRefreshMinutes,
     setDebugEnabled: (enabled) => { setDebugEnabled(enabled); if (serialStatus.connected) void bridge.serial.send(enabled ? "dbg1" : "dbg0"); }, refreshWeather: () => void refreshWeather(), sendCommand, checkUpdate: () => void checkLocalUpdate(true), installUpdate: () => void installLocalUpdate(), rebootToFirmware: () => void rebootToFirmware(), scheduleSystemPower: (action) => void scheduleSystemPower(action), cancelSystemPower: () => void cancelSystemPower(), startMemoryTest: (memoryMiB, durationSeconds, threads) => void startMemoryTest(memoryMiB, durationSeconds, threads), stopMemoryTest: () => void stopMemoryTest(), openWindowsMemoryDiagnostic: () => void openWindowsMemoryDiagnostic(), refreshCcc: () => void refreshCcc(), manageCcc: (action) => void manageCcc(action), refreshGpuResidency: () => void refreshGpuResidency(), applyGpuPolicy, undoGpuPolicy, removeGpuRule, closeProcess: closeGpuProcess, terminateProcess: terminateGpuProcess, terminateProcessTree: terminateGpuProcessTree, refreshGraphicsRuntime: () => void refreshGraphicsRuntime(), setMasterGpu, restartForGraphics,
-  }), [applyGpuPolicy, autoRefresh, autoRefreshMinutes, busy, cancelSystemPower, cccBusy, cccStatus, checkLocalUpdate, closeGpuProcess, closeSerial, commandFeedback, debugEnabled, entries, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError, installLocalUpdate, legacyState, manageCcc, memoryTest, meshInventory, meshStatus, openSerial, openWindowsMemoryDiagnostic, pairRoot, ports, rebootToFirmware, refreshAll, refreshCcc, refreshGpuResidency, refreshGraphicsRuntime, refreshPorts, refreshWeather, removeGpuRule, restartForGraphics, revokeRoot, scheduleSystemPower, selectedPort, sendCommand, serialStatus, setMasterGpu, startMemoryTest, stopMemoryTest, systemPowerPending, terminateGpuProcess, terminateGpuProcessTree, transportConnected, undoGpuPolicy, updateBusy, updateError, updateStatus, weather, weatherLoading]);
+  }), [applyGpuPolicy, autoRefresh, autoRefreshMinutes, busy, cancelSystemPower, cccBusy, cccStatus, checkLocalUpdate, closeGpuProcess, closeSerial, commandFeedback, debugEnabled, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError, installLocalUpdate, legacyState, manageCcc, memoryTest, meshInventory, meshStatus, openSerial, openWindowsMemoryDiagnostic, pairRoot, ports, rebootToFirmware, refreshAll, refreshCcc, refreshGpuResidency, refreshGraphicsRuntime, refreshPorts, refreshWeather, removeGpuRule, restartForGraphics, revokeRoot, scheduleSystemPower, selectedPort, sendCommand, serialStatus, setMasterGpu, startMemoryTest, stopMemoryTest, systemPowerPending, terminateGpuProcess, terminateGpuProcessTree, transportConnected, undoGpuPolicy, updateBusy, updateError, updateStatus, weather, weatherLoading]);
 
   return <AppServicesProvider value={services}><EnjoyModuleProvider><SuperAppShell /></EnjoyModuleProvider>{toast && <div className="toast" role="status">{toast}</div>}</AppServicesProvider>;
 }
