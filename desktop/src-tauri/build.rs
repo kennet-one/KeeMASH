@@ -25,6 +25,7 @@ fn main() {
         "admin_system_shutdown",
         "admin_system_cancel_power",
         "frontend_ready",
+        "l2_query_visibility",
         "mesh_status",
         "mesh_open_task_monitor",
         "mesh_pair",

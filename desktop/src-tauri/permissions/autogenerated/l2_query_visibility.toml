@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-l2-query-visibility"
+description = "Enables the l2_query_visibility command without any pre-configured scope."
+commands.allow = ["l2_query_visibility"]
+
+[[permission]]
+identifier = "deny-l2-query-visibility"
+description = "Denies the l2_query_visibility command without any pre-configured scope."
+commands.deny = ["l2_query_visibility"]

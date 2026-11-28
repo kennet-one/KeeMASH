@@ -160,14 +160,32 @@ static START_HIDDEN_LATCH: std::sync::atomic::AtomicBool =
 static HIDDEN_BOOT_GUARDED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Pull model for the L2 visibility: the frontend's optimistic cache starts
+/// "visible"; events emitted before the webview mounts (hidden boots) are
+/// lost, so the frontend also QUERIES the real state at mount.
+#[tauri::command]
+fn l2_query_visibility(app: AppHandle) -> Result<bool, String> {
+    Ok(app
+        .get_webview_window("main")
+        .map(|window| window.is_visible().unwrap_or(true))
+        .unwrap_or(true))
+}
+
 #[tauri::command]
 fn frontend_ready(app: AppHandle) -> Result<(), String> {
-    if START_HIDDEN_LATCH.load(std::sync::atomic::Ordering::Acquire) {
-        return Ok(());
-    }
     let window = app
         .get_webview_window("main")
         .ok_or("Main window was not created")?;
+    // The frontend's visibility cache starts optimistic (true). A --start-hidden
+    // boot emits l2-visibility=false from setup BEFORE the webview loads, so
+    // nobody hears it and the hidden app would keep running the full
+    // foreground workload (timers, pops, console churn) while in tray.
+    // Re-emit the real state at the handshake; the listener is wired by now.
+    let visible = window.is_visible().unwrap_or(true);
+    let _ = app.emit("l2-visibility", visible);
+    if START_HIDDEN_LATCH.load(std::sync::atomic::Ordering::Acquire) {
+        return Ok(());
+    }
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())
 }
@@ -1334,6 +1352,7 @@ pub fn run() {
             admin_system_cancel_power,
             runtime_history,
             frontend_ready,
+            l2_query_visibility,
             mesh_status,
             mesh_open_task_monitor,
             mesh_pair,

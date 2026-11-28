@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 
 /**
  * L2 background mode visibility signal.
@@ -32,10 +33,20 @@ function publish(visible: boolean) {
 
 function ensureWired() {
   if (!wirePromise) {
-    wirePromise = onL2Visibility(publish).then((unlisten) => {
-      // Keep the subscription alive for the whole app session.
-      void unlisten;
-    });
+    wirePromise = onL2Visibility(publish)
+      .then((unlisten) => {
+        // Keep the subscription alive for the whole app session.
+        void unlisten;
+        // Pull model: a --start-hidden boot emits l2-visibility=false before
+        // the webview mounts, so no listener hears it and the optimistic
+        // "visible" cache would keep the whole foreground workload running
+        // in tray. Ask the shell for the real state once the listener is up.
+        if ("__TAURI_INTERNALS__" in window) {
+          invoke<boolean>("l2_query_visibility")
+            .then(publish)
+            .catch(() => undefined);
+        }
+      });
   }
   return wirePromise;
 }
