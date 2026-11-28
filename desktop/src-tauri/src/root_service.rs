@@ -212,6 +212,61 @@ struct LiveState {
     fabric_root_session: u64,
     fabric_cursors: [u64; FABRIC_TRAFFIC_CLASS_SLOTS],
     pending: HashMap<u32, PendingCommand>,
+    // TelemetryStream: last `mesh-status` snapshot emitted from the per-frame
+    // path. node0 pushes a frame for every log line, event and heartbeat, so
+    // emitting the full status per frame turned the stream into a status
+    // broadcast storm (clone + JSON serialize + IPC + React re-render per line).
+    // Only material field changes emit immediately; latency-only changes are
+    // coalesced to at most one emission per second.
+    emitted_status: Option<RootStatus>,
+    last_status_emit: Option<Instant>,
+}
+
+/// Minimum spacing between two `mesh-status` emissions that differ only in
+/// `latency_ms` (heartbeats arrive every `KEELINK_HEARTBEAT_MS` = 5 s, so one
+/// latency refresh per second still tracks every sample).
+const STATUS_LATENCY_EMIT_MIN_INTERVAL: Duration = Duration::from_secs(1);
+
+fn status_material_changed(previous: &RootStatus, next: &RootStatus) -> bool {
+    previous.connected != next.connected
+        || previous.paired != next.paired
+        || previous.transport != next.transport
+        || previous.root_identity != next.root_identity
+        || previous.address != next.address
+        || previous.security != next.security
+        || previous.connection_id != next.connection_id
+        || previous.reconnect_phase != next.reconnect_phase
+        || previous.last_error != next.last_error
+}
+
+/// Emit `mesh-status` only when something the UI reacts to actually changed.
+/// The shared `inner.status` cell stays fresh for `mesh_status()` polls; this
+/// only gates the event stream volume.
+fn emit_status_if_changed(inner: &Arc<RootInner>, app: &AppHandle, live: &mut LiveState) {
+    let status = inner.status.lock().unwrap_or_else(|p| p.into_inner());
+    let material_change = live
+        .emitted_status
+        .as_ref()
+        .map(|previous| status_material_changed(previous, &status))
+        .unwrap_or(true);
+    let latency_due = live
+        .last_status_emit
+        .map(|at| at.elapsed() >= STATUS_LATENCY_EMIT_MIN_INTERVAL)
+        .unwrap_or(true);
+    let latency_only_change = !material_change
+        && live
+            .emitted_status
+            .as_ref()
+            .map(|previous| previous.latency_ms != status.latency_ms)
+            .unwrap_or(true);
+    if !material_change && !(latency_only_change && latency_due) {
+        return;
+    }
+    live.emitted_status = Some(status.clone());
+    live.last_status_emit = Some(Instant::now());
+    let snapshot = status.clone();
+    drop(status);
+    let _ = app.emit("mesh-status", snapshot);
 }
 
 fn pending_error(item: &PendingCommand, reason: &str) -> String {
@@ -929,9 +984,9 @@ async fn run_wss(
                 }
                 status.reconnect_phase = "live".into();
                 status.last_error = None;
-                let snapshot = status.clone();
                 drop(status);
-                let _ = app.emit("mesh-status", snapshot);
+                // TelemetryStream: coalesced emission (see emit_status_if_changed).
+                emit_status_if_changed(inner, app, live);
             }
             Some(Ok(Message::Ping(value))) => {
                 last_rx = Instant::now();

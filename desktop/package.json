@@ -1,6 +1,6 @@
 {
   "name": "keemash-desktop",
-  "version": "0.15.3",
+  "version": "0.15.4",
   "private": true,
   "description": "Modern KeeMASH desktop command center",
   "scripts": {
@@ -36,7 +36,7 @@
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.3",
     "typescript": "7.0.2",
-    "vite": "8.1.5",
-    "vitest": "4.1.11"
+    "vite": "8.1.7",
+    "vitest": "4.1.12"
   }
 }
