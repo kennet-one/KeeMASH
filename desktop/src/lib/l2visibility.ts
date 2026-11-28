@@ -35,6 +35,13 @@ function publish(visible: boolean) {
   for (const listener of hiddenListeners) listener(visible);
 }
 
+/** Pull the real window state from the shell. */
+function syncFromShell(): void {
+  invoke<boolean>("l2_query_visibility")
+    .then(publish)
+    .catch(() => undefined);
+}
+
 function ensureWired() {
   if (!wirePromise) {
     wirePromise = onL2Visibility(publish)
@@ -46,11 +53,17 @@ function ensureWired() {
         // "visible" cache would keep the whole foreground workload running
         // in tray. Ask the shell for the real state once the listener is up.
         if ("__TAURI_INTERNALS__" in window) {
-          invoke<boolean>("l2_query_visibility")
-            .then(publish)
-            .catch(() => undefined);
+          syncFromShell();
         }
       });
+    // External shows (Win32 ShowWindow from the admin bridge, 0.15.15) never
+    // reach show_main_window, and Windows may deny the accompanying
+    // SetForegroundWindow (foreground lock) so no Focused event fires
+    // either. The browser visibilitychange fires on ANY host-window
+    // visibility flip and the DOM focus event on any click - re-query the
+    // real state there. publish() is idempotent, so extra syncs are free.
+    document.addEventListener("visibilitychange", () => syncFromShell());
+    window.addEventListener("focus", () => syncFromShell());
   }
   return wirePromise;
 }

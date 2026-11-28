@@ -50,6 +50,53 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// L2 background mode: true while the main window is hidden to tray (or
+/// booting hidden). External shows (Win32 ShowWindow from the admin bridge)
+/// never pass through show_main_window, so the Focused handler uses this
+/// flag to sync the frontend visibility state on focus.
+static L2_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Kiosk PC-agent: the KeeMASH daemon owns the kiosk data feed. The agent
+/// (LibreHardwareMonitor-backed, /api/kiosk on 8088) is spawned hidden as a
+/// child if nothing is already serving the port - idempotent against the
+/// logon scheduled task and orphaned instances from a previous run.
+#[cfg(windows)]
+const KIOSK_AGENT_EXE: &str = "C:/mtk-job/pc-agent/MashAgent.exe";
+#[cfg(windows)]
+const KIOSK_AGENT_PORT: u16 = 8088;
+
+#[cfg(windows)]
+fn spawn_kiosk_agent_if_needed() {
+    std::thread::spawn(|| {
+        let already_serving = std::net::TcpStream::connect(("127.0.0.1", KIOSK_AGENT_PORT)).is_ok();
+        if already_serving {
+            return;
+        }
+        // A sibling spawn may be mid-bind (logon task race): give it a
+        // moment before starting a duplicate that would lose the bind.
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if std::net::TcpStream::connect(("127.0.0.1", KIOSK_AGENT_PORT)).is_ok() {
+            return;
+        }
+        let exe = std::path::Path::new(KIOSK_AGENT_EXE);
+        if !exe.exists() {
+            eprintln!("kiosk agent not found: {}", KIOSK_AGENT_EXE);
+            return;
+        }
+        match std::process::Command::new(exe)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+        {
+            Ok(child) => {
+                let _ = child.id();
+            }
+            Err(error) => {
+                eprintln!("kiosk agent spawn failed: {error}");
+            }
+        }
+    });
+}
+
 /// L2 background mode: show+focus the main window and tell the renderer it is
 /// visible. `user` marks explicit intent (tray "Показати", frontend l2-show);
 /// implicit triggers (single-instance second launch from any helper/updater
@@ -62,6 +109,7 @@ fn show_main_window(app: &AppHandle, user: bool) {
     {
         return;
     }
+    L2_HIDDEN.store(false, std::sync::atomic::Ordering::Release);
     l2_apply_background(app, false);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -1284,8 +1332,12 @@ pub fn run() {
             if start_hidden {
                 START_HIDDEN_LATCH.store(true, std::sync::atomic::Ordering::Release);
             }
+            // Kiosk data feed: the daemon owns the agent lifecycle.
+            #[cfg(windows)]
+            spawn_kiosk_agent_if_needed();
             if let Some(window) = app.get_webview_window("main") {
                 if start_hidden {
+                    L2_HIDDEN.store(true, std::sync::atomic::Ordering::Release);
                     l2_apply_background(app.handle(), true);
                     let _ = window.hide();
                     let _ = app.handle().emit("l2-visibility", false);
@@ -1305,6 +1357,7 @@ pub fn run() {
                             }
                             if guard.is_visible().unwrap_or(false) {
                                 let _ = guard.hide();
+                                L2_HIDDEN.store(true, std::sync::atomic::Ordering::Release);
                                 l2_apply_background(&guard_app, true);
                                 let _ = guard_app.emit("l2-visibility", false);
                             }
@@ -1363,18 +1416,32 @@ pub fn run() {
         // exiting, so the root service keeps its mesh link while hidden.
         // The tray (or a second launch, or tray "Вийти") restores/exits.
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let has_tray = window
-                    .app_handle()
-                    .try_state::<AppState>()
-                    .map(|state| state.l2_tray.load(std::sync::atomic::Ordering::Acquire))
-                    .unwrap_or(false);
-                if has_tray && window.label() == "main" {
-                    api.prevent_close();
-                    l2_apply_background(window.app_handle(), true);
-                    let _ = window.hide();
-                    let _ = window.app_handle().emit("l2-visibility", false);
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    let has_tray = window
+                        .app_handle()
+                        .try_state::<AppState>()
+                        .map(|state| state.l2_tray.load(std::sync::atomic::Ordering::Acquire))
+                        .unwrap_or(false);
+                    if has_tray && window.label() == "main" {
+                        api.prevent_close();
+                        L2_HIDDEN.store(true, std::sync::atomic::Ordering::Release);
+                        l2_apply_background(window.app_handle(), true);
+                        let _ = window.hide();
+                        let _ = window.app_handle().emit("l2-visibility", false);
+                    }
                 }
+                tauri::WindowEvent::Focused(true)
+                    if L2_HIDDEN.swap(false, std::sync::atomic::Ordering::AcqRel) =>
+                {
+                    // External shows (Win32 ShowWindow from the elevated
+                    // admin bridge) bypass show_main_window; the frontend
+                    // would keep its hidden-mode workload gated off. Focus
+                    // implies visible: sync the L2 state exactly once per
+                    // hidden->visible transition.
+                    show_main_window(window.app_handle(), true);
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
