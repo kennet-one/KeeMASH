@@ -26,7 +26,7 @@ const allGrants: Record<ModuleId, ModuleCapability[]> = {
   monitor: ["resources.read", "hardware.lowlevel", "process.control", "process.inject", "background.run"],
   enjoy: [
     "mesh.read", "mesh.command", "serial.read", "serial.command", "resources.read", "weather.read", "knowledge.read",
-    "network.external", "hardware.lowlevel", "firmware.manage", "updates.manage", "background.run",
+    "network.external", "hardware.lowlevel", "firmware.manage", "updates.manage", "background.run", "l2.chat",
   ],
 };
 
@@ -232,7 +232,7 @@ export function normalizeProfile(value: unknown): WorkspaceProfileV2 {
     grants.enjoy = Array.from(new Set([...(grants.enjoy ?? []), "mesh.read", "mesh.command"]));
   }
   grants.monitor = Array.from(new Set([...(grants.monitor ?? []), "hardware.lowlevel", "process.control", "process.inject"]));
-  grants.enjoy = Array.from(new Set([...(grants.enjoy ?? []), "hardware.lowlevel", "updates.manage"]));
+  grants.enjoy = Array.from(new Set([...(grants.enjoy ?? []), "hardware.lowlevel", "updates.manage", "l2.chat"]));
   const workspaceEpoch = typeof candidate.workspaceEpoch === "number" && candidate.workspaceEpoch >= 0
     ? Math.floor(candidate.workspaceEpoch)
     : 0;
