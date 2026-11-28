@@ -50,7 +50,7 @@ const widgets: Record<WorkspaceId, WidgetDefault[]> = {
     ["monitor.summary", false], ["monitor.thermals", false], ["monitor.pcie", true],
     ["monitor.vram", true], ["monitor.residency", true], ["monitor.compute", true], ["monitor.details", false], ["monitor.ccc", true],
   ],
-  enjoy: [["enjoy.search", false], ["enjoy.graph", false], ["enjoy.inspector", false]],
+  enjoy: [["enjoy.search", false], ["enjoy.graph", false], ["enjoy.inspector", false], ["enjoy.l2", false]],
 };
 
 const sizes: Record<string, Record<AppBreakpoint, [number, number]>> = {
