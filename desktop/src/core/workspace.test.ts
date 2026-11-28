@@ -77,7 +77,7 @@ describe("modular workspace", () => {
     });
     expect(migrated.schemaVersion).toBe(2);
     expect(migrated.sidebarMode).toBe("rail");
-    expect(migrated.motionLevel).toBe("full");
+    expect(migrated.motionLevel).toBe("calm");
     expect(migrated.instances.home.length).toBeGreaterThan(0);
   });
 

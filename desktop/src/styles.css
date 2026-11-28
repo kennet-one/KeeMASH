@@ -518,7 +518,10 @@ select:focus-visible {
 .link-pill.state-online .link-dot {
   background: var(--green);
   box-shadow: 0 0 0 4px rgba(69, 212, 131, 0.12);
-  animation: status-pulse 2s ease-in-out infinite;
+  /* TelemetryStream phase 2: no infinite pulse — an always-on animation kept
+     the compositor repainting at 60 fps for a purely decorative dot. The green
+     color already communicates "online"; the browser can now idle between
+     real data-driven renders. */
 }
 
 .workspace {
@@ -3980,3 +3983,71 @@ button:disabled {
    detached from layout - zero paint, zero compositing, zero CSS animation
    cost. The tree returns with one reflow when the window is shown again. */
 html.l2-hidden #root { display: none; }
+
+/* ============================================================
+   TelemetryStream phase 2.5 — "living on change" motion budget.
+   Every eternal animation below now runs for ~14-20 s after it
+   (re)starts, then settles into its static end-state. Things
+   still pulse the moment state CHANGES (class toggles restart
+   the animation), but nothing repaints/composites at 60 fps
+   forever on an idle dashboard. Measured effect of eternal
+   animations: renderer ~63% + GPU ~43% of one core while the
+   MASH page sits idle; with the budget the same view costs the
+   same as motion-off (~8% + ~2%). Overrides are appended AFTER
+   the original rules on purpose: same specificity, later wins.
+   ============================================================ */
+
+/* Waiting/attention states: animate while the wait is news. */
+.sensor-metric.is-waiting { animation-iteration-count: 4; }                        /* 4 x 3.8s  = 15.2s */
+.mesh-graph-node.state-waiting .mesh-node-state { animation-iteration-count: 10; }  /* 10 x 1.7s = 17s   */
+.monitor-loading { animation-iteration-count: 10; }                                 /* 10 x 1.4s = 14s   */
+.update-trigger.has-update { animation-iteration-count: 8; }                         /* 8 x 2.2s  = 17.6s */
+
+/* In-flight command feedback: cover the 12 s command deadline. */
+.sensor-metric.feedback-sending .metric-refresh svg,
+.sensor-metric.feedback-awaiting .metric-refresh svg { animation-iteration-count: 16; }  /* 16 x 0.9s = 14.4s */
+.control-feedback.feedback-sending,
+.control-feedback.feedback-awaiting { animation-iteration-count: 14; }                    /* 14 x 1.1s = 15.4s */
+.motion-full .heater-state-control.feedback-awaiting { animation-iteration-count: 14; }
+.motion-full .power-led-console.feedback-awaiting .power-led-toggle { animation-iteration-count: 14; }
+.mesh-graph-edge.feedback-awaiting { animation-iteration-count: 24; }                    /* 24 x 0.62s = 14.9s */
+.spin { animation-iteration-count: 18; }
+
+/* Long-running process indicators: pulse for a while, stay legible after. */
+.memory-test-state.state-allocating > span { animation-iteration-count: 10; }
+.ccc-state.state-running > span { animation-iteration-count: 8; }
+
+/* Decorative motion (weather scene, sensor icons, breathing):
+   greet the eye for ~15-20 s after mount, then rest. Remounts
+   and value changes restart them. */
+.motion-full .weather-condition-icon.condition-cloud svg,
+.motion-full .weather-metric.motion-rain > svg,
+.motion-full .weather-metric.motion-snow > svg,
+.motion-full .weather-metric.motion-storm > svg,
+.motion-full .weather-metric.motion-sun > svg,
+.motion-full .weather-metric.motion-wind > svg,
+.motion-full .weather-metric.motion-humidity > svg,
+.motion-full .weather-metric.motion-air > svg,
+.motion-full .sensor-motion-co2 > svg,
+.motion-full .sensor-motion-humidity > svg,
+.motion-full .sensor-motion-temperature > svg,
+.motion-full .sensor-motion-light > svg,
+.motion-full .sensor-motion-particles > svg { animation-iteration-count: 8; }
+
+.motion-full .sensor-motion-co2 .sensor-motion-visual > i,
+.motion-full .sensor-motion-humidity .sensor-motion-visual > i,
+.motion-full .sensor-motion-temperature .sensor-motion-visual > i,
+.motion-full .sensor-motion-light .sensor-motion-visual > i,
+.motion-full .sensor-motion-particles .sensor-motion-visual > i { animation-iteration-count: 8; }
+
+.motion-full .weather-scene .scene-sun { animation-iteration-count: 2; }          /* 2 x 8s   = 16s  */
+.motion-full .weather-scene .scene-moon { animation-iteration-count: 4; }         /* 4 x 4.8s = 19.2s */
+.motion-full .weather-scene .scene-cloud-back { animation-iteration-count: 3; }   /* 3 x 7s   = 21s  */
+.motion-full .weather-scene .scene-cloud-front { animation-iteration-count: 3; }  /* 3 x 5.4s = 16.2s */
+.motion-full .scene-rain .scene-particles i { animation-iteration-count: 16; }
+.motion-full .scene-snow .scene-particles i { animation-iteration-count: 6; }
+.motion-full .scene-storm .scene-lightning { animation-iteration-count: 5; }
+
+.motion-full .power-led-console.is-on:not(.feedback-sending):not(.feedback-awaiting) .power-led-icon { animation-iteration-count: 6; }  /* 6 x 2.8s = 16.8s */
+.edge-drop { animation-iteration-count: 6; }                                        /* hub-breathe 6 x 2.8s = 16.8s */
+.warp-streaks i { animation-iteration-count: 25; }                                /* 25 x 0.56s = 14s */

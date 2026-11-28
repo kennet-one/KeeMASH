@@ -44,6 +44,7 @@ const tauriBridge: KeeMashBridge = {
   },
   resources: {
     sample: () => dispatch("resources.sample"),
+    setVisibleInterest: (interest: boolean) => dispatch("resources.set-visible-interest", { interest }),
     onSample: (listener) => eventSubscription("resources-sample", listener),
   },
   mesh: {
@@ -331,6 +332,7 @@ const mockBridge: KeeMashBridge = {
   },
   resources: {
     sample: async () => mockResourceSample(),
+    setVisibleInterest: async () => undefined,
     onSample: (listener) => {
       const timer = window.setInterval(() => listener(mockResourceSample()), 2_000);
       listener(mockResourceSample());

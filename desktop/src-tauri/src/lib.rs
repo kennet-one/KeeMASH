@@ -67,9 +67,11 @@ fn show_main_window(app: &AppHandle) {
 /// GPU residency 3s -> paused) slows down; widgets refresh on show.
 fn l2_apply_background(app: &AppHandle, background: bool) {
     let state = app.state::<AppState>();
-    state
-        .resources
-        .set_sample_interval_ms(if background { 10_000 } else { 1_000 });
+    // TelemetryStream phase 2.5: the sampler interval is adaptive (see
+    // ResourceMonitor::recompute_interval) - hidden relaxes to the 10 s
+    // keepalive, visible restores profile/interest-aware cadence. The old
+    // hardcoded 1 s on show used to stomp the profile telemetryIntervalMs.
+    state.resources.set_background(background);
     if background {
         state.gpu_residency.stop();
     } else {
@@ -875,6 +877,15 @@ async fn runtime_dispatch_inner(
             serde_json::to_value(state.root.send(owner.to_string(), message.to_string())?)
         }
         "resources.sample" => serde_json::to_value(resources_sample(&state).await?),
+        "resources.set-visible-interest" => {
+            let interest = request
+                .payload
+                .get("interest")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or("resources.set-visible-interest requires payload.interest")?;
+            state.resources.set_monitor_interest(interest);
+            Ok(serde_json::Value::Bool(true))
+        }
         "gpu.residency.snapshot" => Ok(gpu_residency_snapshot(&state).await?),
         "gpu.residency.setProcessPolicy" => {
             let settings: SetProcessPolicyRequest = serde_json::from_value(request.payload.clone())
@@ -1088,7 +1099,7 @@ fn sync_runtime_lifecycle(state: &AppState) {
         .set_enabled(matches!(monitor_state.as_str(), "active" | "background"));
     state
         .resources
-        .set_sample_interval_ms(state.runtime.telemetry_interval_ms());
+        .set_profile_interval_ms(state.runtime.telemetry_interval_ms());
 }
 
 fn start_background_schedulers(
@@ -1215,14 +1226,27 @@ pub fn run() {
             if install_l2_tray(app.handle(), &root).is_some() {
                 l2_tray_flag.store(true, std::sync::atomic::Ordering::Release);
             }
+            // KEEMASH_START_HIDDEN=1 boots straight to tray (background
+            // mode from the first frame): no window flash over whatever the
+            // user is watching. The tray "Показати" restores it normally.
+            let start_hidden = std::env::var("KEEMASH_START_HIDDEN")
+                .map(|value| !value.is_empty() && value != "0")
+                .unwrap_or(false);
             if let Some(window) = app.get_webview_window("main") {
-                let fallback = window.clone();
-                thread::spawn(move || {
-                    thread::sleep(Duration::from_secs(5));
-                    if !fallback.is_visible().unwrap_or(false) {
-                        let _ = fallback.show();
-                    }
-                });
+                if start_hidden {
+                    l2_apply_background(app.handle(), true);
+                    let _ = window.hide();
+                    let _ = app.handle().emit("l2-visibility", false);
+                } else {
+                    let _ = window.show();
+                    let fallback = window.clone();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_secs(5));
+                        if !fallback.is_visible().unwrap_or(false) {
+                            let _ = fallback.show();
+                        }
+                    });
+                }
             }
             Ok(())
         })

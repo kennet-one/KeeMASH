@@ -2,6 +2,7 @@ import { ResourceMonitor, type ResourceSection } from "../components/ResourceMon
 import { useAppServices } from "../core/appServices";
 import { Cpu, Play, RefreshCw, RotateCcw, Square, TerminalSquare } from "lucide-react";
 import { LocalizedText } from "../i18n/locale";
+import { useResourceHistory } from "../lib/monitorStore";
 export { GpuResidencyWidget as GpuResidencyModuleWidget } from "../components/GpuResidencyWidget";
 
 function bytes(value: number | undefined): string {
@@ -13,7 +14,7 @@ function bytes(value: number | undefined): string {
   return `${current.toFixed(unit >= 3 ? 2 : 0)} ${units[unit]}`;
 }
 
-function Resource({ section }: { section: ResourceSection }) { const app = useAppServices(); return <ResourceMonitor latest={app.resources.at(-1) ?? null} history={app.resources} sections={[section]} memoryTest={app.memoryTest} onStartMemoryTest={app.startMemoryTest} onStopMemoryTest={app.stopMemoryTest} onOpenWindowsMemoryDiagnostic={app.openWindowsMemoryDiagnostic} onRebootToFirmware={app.rebootToFirmware} onScheduleSystemPower={app.scheduleSystemPower} onCancelSystemPower={app.cancelSystemPower} systemPowerPending={app.systemPowerPending} graphicsRuntime={app.graphicsRuntime} />; }
+function Resource({ section }: { section: ResourceSection }) { const app = useAppServices(); const history = useResourceHistory(); return <ResourceMonitor latest={history.at(-1) ?? null} history={history} sections={[section]} memoryTest={app.memoryTest} onStartMemoryTest={app.startMemoryTest} onStopMemoryTest={app.stopMemoryTest} onOpenWindowsMemoryDiagnostic={app.openWindowsMemoryDiagnostic} onRebootToFirmware={app.rebootToFirmware} onScheduleSystemPower={app.scheduleSystemPower} onCancelSystemPower={app.cancelSystemPower} systemPowerPending={app.systemPowerPending} graphicsRuntime={app.graphicsRuntime} />; }
 export const SummaryModuleWidget = () => <Resource section="summary" />;
 export const ThermalsModuleWidget = () => <Resource section="thermals" />;
 export const VramModuleWidget = () => <Resource section="vram" />;

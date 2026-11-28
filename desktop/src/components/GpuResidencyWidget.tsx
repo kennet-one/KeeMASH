@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, CircleGauge, Cpu, MemoryStick, OctagonX, RefreshCw, RotateCcw, Save, Shield, Trash2, TriangleAlert, Unplug, X } from "lucide-react";
 import { useAppServices } from "../core/appServices";
+import { useGpuResidency } from "../lib/monitorStore";
 import { useLocale } from "../i18n/locale";
 import type { GpuPolicyPreset, GpuProcessResidency, ProcessActionResult } from "../types";
 
@@ -31,6 +32,7 @@ function resultText(result: ProcessActionResult): string {
 function ProcessPolicyEditor({ process }: { process: GpuProcessResidency }) {
   const app = useAppServices();
   const { text } = useLocale();
+  const snapshot = useGpuResidency();
   const initialPreset = process.appliedRule?.preset ?? "balanced";
   const [preset, setPreset] = useState<GpuPolicyPreset>(initialPreset);
   const [gpuPriority, setGpuPriority] = useState(process.gpuPriority ?? PRESETS.balanced.gpu);
@@ -124,7 +126,7 @@ function ProcessPolicyEditor({ process }: { process: GpuProcessResidency }) {
       <button type="button" className="command-button danger-button" disabled={!process.manageable || app.gpuResidencyBusy} onClick={() => void close()} title={text("monitor.residency.closeProcess")}><OctagonX size={14} />{text("monitor.residency.closeProcess")}</button>
     </div>
     {forceVisible && <div className="residency-force-actions"><TriangleAlert size={16} /><span>{text("monitor.residency.didNotClose")}</span><button type="button" className="command-button danger-button" disabled={app.gpuResidencyBusy} onClick={() => void force(false)}>{text("monitor.residency.kill")}</button><button type="button" className="command-button danger-button" disabled={app.gpuResidencyBusy} onClick={() => void force(true)}>{text("monitor.residency.killTree")}</button><button type="button" className="icon-button" onClick={() => setForceVisible(false)} title={text("common.cancel")}><X size={14} /></button></div>}
-    {app.gpuResidency?.agentAvailable && <div className="residency-resource-area">
+    {snapshot?.agentAvailable && <div className="residency-resource-area">
       <div><strong>{text("monitor.residency.allocations")}</strong><span className={`agent-badge state-${process.agentState}`}><Unplug size={12} />{process.agentState}</span></div>
       {process.resourceGroups.length === 0
         ? <p>{process.agentMessage}</p>
@@ -139,7 +141,7 @@ export function GpuResidencyWidget() {
   const { text } = useLocale();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const snapshot = app.gpuResidency;
+  const snapshot = useGpuResidency();
   const processes = useMemo(() => {
     const query = filter.trim().toLocaleLowerCase();
     if (!query) return snapshot?.processes ?? [];

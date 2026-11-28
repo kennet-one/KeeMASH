@@ -6,11 +6,9 @@ import type {
   CccDaemonStatus,
   GpuPolicyApplyResult,
   GpuPolicyPreset,
-  GpuResidencySnapshot,
   GraphicsRuntimeStatus,
   LocalUpdateStatus,
   MemoryTestStatus,
-  ResourceSample,
   RootStatus,
   ProcessActionResult,
   ProcessIdentity,
@@ -28,7 +26,6 @@ export interface AppServices {
   legacyState: LegacyState;
   weather: WeatherSnapshot | null;
   weatherLoading: boolean;
-  resources: ResourceSample[];
   entries: ConsoleEntry[];
   commandFeedback: Record<string, CommandFeedback>;
   busy: boolean;
@@ -41,7 +38,6 @@ export interface AppServices {
   memoryTest: MemoryTestStatus | null;
   cccStatus: CccDaemonStatus | null;
   cccBusy: boolean;
-  gpuResidency: GpuResidencySnapshot | null;
   gpuResidencyBusy: boolean;
   gpuResidencyError: string | null;
   graphicsRuntime: GraphicsRuntimeStatus | null;

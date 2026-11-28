@@ -795,7 +795,7 @@ fn normalize_profile(profile: &mut WorkspaceProfileV2) {
         profile.sidebar_restore_mode = "expanded".into();
     }
     if !matches!(profile.motion_level.as_str(), "full" | "calm" | "off") {
-        profile.motion_level = "full".into();
+        profile.motion_level = "calm".into();
     }
     if !matches!(
         profile.telemetry_interval_ms,
@@ -1032,9 +1032,11 @@ fn operation_capabilities(operation: &str) -> Option<&'static [&'static str]> {
         "mesh.send" => &["mesh.command"],
         "serial.list" | "serial.status" | "serial.open" | "serial.close" => &["serial.read"],
         "serial.send" => &["serial.command"],
-        "resources.sample" | "gpu.residency.snapshot" | "memory.test.status" | "ccc.status" => {
-            &["resources.read"]
-        }
+        "resources.sample"
+        | "resources.set-visible-interest"
+        | "gpu.residency.snapshot"
+        | "memory.test.status"
+        | "ccc.status" => &["resources.read"],
         "gpu.residency.setProcessPolicy"
         | "gpu.residency.undoProcessPolicy"
         | "gpu.residency.removeRule"
@@ -1323,7 +1325,7 @@ fn default_profile(preset: &str) -> WorkspaceProfileV2 {
         topbar_visible: true,
         statusbar_visible: true,
         immersive_chrome: false,
-        motion_level: "full".into(),
+        motion_level: "calm".into(),
         console_auto_scroll: true,
         telemetry_interval_ms: DEFAULT_TELEMETRY_INTERVAL_MS,
         mesh_telemetry_interval_ms: default_mesh_telemetry_interval_ms(),

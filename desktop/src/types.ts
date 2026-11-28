@@ -476,6 +476,8 @@ export interface KeeMashBridge {
   resources: {
     sample: () => Promise<ResourceSample>;
     onSample: (listener: (sample: ResourceSample) => void) => () => void;
+    /** TelemetryStream phase 2.5: report whether monitor widgets are on screen. */
+    setVisibleInterest: (interest: boolean) => Promise<void>;
   };
   weather: {
     refresh: () => Promise<WeatherSnapshot>;

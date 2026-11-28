@@ -447,6 +447,15 @@ impl ResourceCollector {
 pub struct ResourceMonitor {
     enabled: Arc<AtomicBool>,
     sample_interval_ms: Arc<AtomicU64>,
+    // TelemetryStream phase 2.5: adaptive sampler cadence. The interval the
+    // worker sleeps for is recomputed from three inputs - the profile
+    // telemetryIntervalMs, whether the window is hidden to tray (L2) and
+    // whether any monitor widgets are actually on screen. LibreHardwareMonitor
+    // polling at 1 Hz was ~20% of one core even while the user sat on a page
+    // with no monitor data visible.
+    profile_interval_ms: AtomicU64,
+    background: AtomicBool,
+    monitor_interest: AtomicBool,
     stop: Arc<AtomicBool>,
     collector: Arc<Mutex<Option<ResourceCollector>>>,
     advanced: Arc<Mutex<AdvancedSnapshot>>,
@@ -461,6 +470,9 @@ impl Default for ResourceMonitor {
         Self {
             enabled: Arc::new(AtomicBool::new(false)),
             sample_interval_ms: Arc::new(AtomicU64::new(DEFAULT_SAMPLE_INTERVAL_MS)),
+            profile_interval_ms: AtomicU64::new(DEFAULT_SAMPLE_INTERVAL_MS),
+            background: AtomicBool::new(false),
+            monitor_interest: AtomicBool::new(true),
             stop: Arc::new(AtomicBool::new(false)),
             collector: Arc::new(Mutex::new(None)),
             advanced: Arc::new(Mutex::new(AdvancedSnapshot::default())),
@@ -590,9 +602,37 @@ impl ResourceMonitor {
         self.enabled.store(enabled, Ordering::Release);
     }
 
-    pub fn set_sample_interval_ms(&self, interval_ms: u64) {
-        self.sample_interval_ms
-            .store(interval_ms, Ordering::Release);
+    /// Hidden-window keepalive floor for the L2 background mode.
+    const BACKGROUND_INTERVAL_MS: u64 = 10_000;
+    /// Floor when monitor widgets exist (keepAlive) but none are on screen.
+    const UNSEEN_MONITOR_INTERVAL_MS: u64 = 5_000;
+
+    fn recompute_interval(&self) {
+        let profile = self.profile_interval_ms.load(Ordering::Relaxed);
+        let interval = if self.background.load(Ordering::Relaxed) {
+            profile.max(Self::BACKGROUND_INTERVAL_MS)
+        } else if !self.monitor_interest.load(Ordering::Relaxed) {
+            profile.max(Self::UNSEEN_MONITOR_INTERVAL_MS)
+        } else {
+            profile
+        };
+        self.sample_interval_ms.store(interval, Ordering::Release);
+    }
+
+    pub fn set_profile_interval_ms(&self, interval_ms: u64) {
+        self.profile_interval_ms
+            .store(interval_ms, Ordering::Relaxed);
+        self.recompute_interval();
+    }
+
+    pub fn set_background(&self, background: bool) {
+        self.background.store(background, Ordering::Relaxed);
+        self.recompute_interval();
+    }
+
+    pub fn set_monitor_interest(&self, interested: bool) {
+        self.monitor_interest.store(interested, Ordering::Relaxed);
+        self.recompute_interval();
     }
 
     pub fn sample(&self) -> ResourceSample {

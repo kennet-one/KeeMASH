@@ -143,7 +143,7 @@ export function createDefaultProfile(preset: WorkspacePreset = "default"): Works
     topbarVisible: true,
     statusbarVisible: true,
     immersiveChrome: false,
-    motionLevel: "full",
+    motionLevel: "calm",
     consoleAutoScroll: true,
     telemetryIntervalMs: 1_000,
     meshTelemetryIntervalMs: 10_000,
@@ -219,7 +219,7 @@ export function normalizeProfile(value: unknown): WorkspaceProfileV2 {
     : ["expanded", "rail", "hidden"].includes(candidate.sidebarMode ?? "") ? candidate.sidebarMode as SidebarMode : "expanded";
   const hub = candidate.hubDock as Partial<HubDock> | undefined;
   const edge: HubEdge = ["left", "right", "top", "bottom"].includes(hub?.edge ?? "") ? hub?.edge as HubEdge : "right";
-  const motion: MotionLevel = ["full", "calm", "off"].includes(candidate.motionLevel ?? "") ? candidate.motionLevel as MotionLevel : "full";
+  const motion: MotionLevel = ["full", "calm", "off"].includes(candidate.motionLevel ?? "") ? candidate.motionLevel as MotionLevel : "calm";
   const telemetryIntervalMs = [1_000, 5_000, 10_000, 30_000, 60_000].includes(candidate.telemetryIntervalMs ?? 0)
     ? candidate.telemetryIntervalMs as number
     : 1_000;

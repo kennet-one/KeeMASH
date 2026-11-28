@@ -11,6 +11,7 @@ import { NodeResyncCoordinator, type ResyncInventory } from "./lib/nodeResync";
 import { preferredStartupPort } from "./lib/serialStartup";
 import { Coalescer } from "./lib/telemetryStream";
 import { CADENCE, useCadence } from "./lib/cadence";
+import { appendResourceSample, setGpuResidencySnapshot } from "./lib/monitorStore";
 import { clearNodeLatencies, recordNodeLatency, latencyRefresh, setLatencyConnection } from "./lib/nodeLatency";
 import {
   commandDeadlineAction,
@@ -57,7 +58,6 @@ function AppController() {
   const legacyRef = useRef(legacyState);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
-  const [resources, setResources] = useState<ResourceSample[]>([]);
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const entryId = useRef(0);
   const feedbackId = useRef(0);
@@ -80,7 +80,6 @@ function AppController() {
   const [systemPowerPending, setSystemPowerPending] = useState<"restart" | "shutdown" | null>(null);
   const [cccStatus, setCccStatus] = useState<CccDaemonStatus | null>(null);
   const [cccBusy, setCccBusy] = useState(false);
-  const [gpuResidency, setGpuResidency] = useState<GpuResidencySnapshot | null>(null);
   const [gpuResidencyBusy, setGpuResidencyBusy] = useState(false);
   const [gpuResidencyError, setGpuResidencyError] = useState<string | null>(null);
   const [graphicsRuntime, setGraphicsRuntime] = useState<GraphicsRuntimeStatus | null>(null);
@@ -405,9 +404,17 @@ function AppController() {
   }, [addEntry, cancelRefresh, clearFeedbackTimers, finishFeedback, refreshAll, refreshWeather, text]);
 
   const monitorActive = runtimeState("monitor") === "active" || runtimeState("monitor") === "background";
+  // TelemetryStream phase 2.5: tell the Rust sampler whether any monitor
+  // widgets are actually on screen. "active" = visible on the current
+  // workspace; "background" = keepAlive widgets exist but are not in view,
+  // which is exactly when the 1 Hz LibreHardwareMonitor polling is waste.
+  const monitorOnScreen = runtimeState("monitor") === "active";
   useEffect(() => {
-    const removeSample = bridge.resources.onSample((sample) => setResources((current) => [...current.slice(-89), sample]));
-    if (monitorActive) void bridge.resources.sample().then((sample) => setResources((current) => [...current.slice(-89), sample]));
+    void bridge.resources.setVisibleInterest(monitorOnScreen).catch(() => undefined);
+  }, [monitorOnScreen]);
+  useEffect(() => {
+    const removeSample = bridge.resources.onSample(appendResourceSample);
+    if (monitorActive) void bridge.resources.sample().then(appendResourceSample).catch(() => undefined);
     return () => removeSample();
   }, [monitorActive]);
 
@@ -451,7 +458,7 @@ function AppController() {
       try {
         const next = await bridge.gpuResidency.snapshot();
         if (generation !== gpuGenerationRef.current) return;
-        setGpuResidency(next);
+        setGpuResidencySnapshot(next);
         setGpuResidencyError(null);
       } catch (error) {
         if (generation === gpuGenerationRef.current) setGpuResidencyError(error instanceof Error ? error.message : String(error));
@@ -460,9 +467,13 @@ function AppController() {
     gpuFlightRef.current = flight;
     try { await flight; } finally { if (gpuFlightRef.current === flight) gpuFlightRef.current = null; }
   }, []);
+  // TelemetryStream phase 2.5: poll GPU residency only while monitor widgets
+  // are on screen. Each poll makes the Rust side aggregate a resource sample
+  // (nvidia-smi subprocess spawns) - polling it at 1 Hz from a page with no
+  // monitor data was pure waste (~20% of one core in process-spawn churn).
   useCadence(
     refreshGpuResidency,
-    monitorActive && l2Visible ? Math.max(CADENCE.gpuResidencyFloor, profile.telemetryIntervalMs) : null,
+    monitorOnScreen && l2Visible ? Math.max(CADENCE.gpuResidencyFloor, profile.telemetryIntervalMs) : null,
     { immediate: true },
   );
 
@@ -678,10 +689,10 @@ function AppController() {
   }, [text]);
 
   const services = useMemo<AppServices>(() => ({
-    ports, selectedPort, serialStatus: { connected: transportConnected, path: meshStatus.connected ? `KeeLink ${meshStatus.transport.toUpperCase()}` : serialStatus.path, baudRate: serialStatus.baudRate, error: meshStatus.lastError ?? serialStatus.error }, meshStatus, meshInventory, legacyState, weather, weatherLoading, resources, entries, commandFeedback, busy, autoRefresh, autoRefreshMinutes, debugEnabled, updateStatus, updateBusy, updateError, memoryTest, systemPowerPending, cccStatus, cccBusy, gpuResidency, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError,
+    ports, selectedPort, serialStatus: { connected: transportConnected, path: meshStatus.connected ? `KeeLink ${meshStatus.transport.toUpperCase()}` : serialStatus.path, baudRate: serialStatus.baudRate, error: meshStatus.lastError ?? serialStatus.error }, meshStatus, meshInventory, legacyState, weather, weatherLoading, entries, commandFeedback, busy, autoRefresh, autoRefreshMinutes, debugEnabled, updateStatus, updateBusy, updateError, memoryTest, systemPowerPending, cccStatus, cccBusy, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError,
     setSelectedPort, refreshPorts: () => void refreshPorts(), openSerial: () => void openSerial(), closeSerial: () => void closeSerial(), pairRoot: () => void pairRoot(), revokeRoot, refreshAll: () => void refreshAll(), setAutoRefresh, setAutoRefreshMinutes,
     setDebugEnabled: (enabled) => { setDebugEnabled(enabled); if (serialStatus.connected) void bridge.serial.send(enabled ? "dbg1" : "dbg0"); }, refreshWeather: () => void refreshWeather(), sendCommand, checkUpdate: () => void checkLocalUpdate(true), installUpdate: () => void installLocalUpdate(), rebootToFirmware: () => void rebootToFirmware(), scheduleSystemPower: (action) => void scheduleSystemPower(action), cancelSystemPower: () => void cancelSystemPower(), startMemoryTest: (memoryMiB, durationSeconds, threads) => void startMemoryTest(memoryMiB, durationSeconds, threads), stopMemoryTest: () => void stopMemoryTest(), openWindowsMemoryDiagnostic: () => void openWindowsMemoryDiagnostic(), refreshCcc: () => void refreshCcc(), manageCcc: (action) => void manageCcc(action), refreshGpuResidency: () => void refreshGpuResidency(), applyGpuPolicy, undoGpuPolicy, removeGpuRule, closeProcess: closeGpuProcess, terminateProcess: terminateGpuProcess, terminateProcessTree: terminateGpuProcessTree, refreshGraphicsRuntime: () => void refreshGraphicsRuntime(), setMasterGpu, restartForGraphics,
-  }), [applyGpuPolicy, autoRefresh, autoRefreshMinutes, busy, cancelSystemPower, cccBusy, cccStatus, checkLocalUpdate, closeGpuProcess, closeSerial, commandFeedback, debugEnabled, entries, gpuResidency, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError, installLocalUpdate, legacyState, manageCcc, memoryTest, meshInventory, meshStatus, openSerial, openWindowsMemoryDiagnostic, pairRoot, ports, rebootToFirmware, refreshAll, refreshCcc, refreshGpuResidency, refreshGraphicsRuntime, refreshPorts, refreshWeather, removeGpuRule, resources, restartForGraphics, revokeRoot, scheduleSystemPower, selectedPort, sendCommand, serialStatus, setMasterGpu, startMemoryTest, stopMemoryTest, systemPowerPending, terminateGpuProcess, terminateGpuProcessTree, transportConnected, undoGpuPolicy, updateBusy, updateError, updateStatus, weather, weatherLoading]);
+  }), [applyGpuPolicy, autoRefresh, autoRefreshMinutes, busy, cancelSystemPower, cccBusy, cccStatus, checkLocalUpdate, closeGpuProcess, closeSerial, commandFeedback, debugEnabled, entries, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError, installLocalUpdate, legacyState, manageCcc, memoryTest, meshInventory, meshStatus, openSerial, openWindowsMemoryDiagnostic, pairRoot, ports, rebootToFirmware, refreshAll, refreshCcc, refreshGpuResidency, refreshGraphicsRuntime, refreshPorts, refreshWeather, removeGpuRule, restartForGraphics, revokeRoot, scheduleSystemPower, selectedPort, sendCommand, serialStatus, setMasterGpu, startMemoryTest, stopMemoryTest, systemPowerPending, terminateGpuProcess, terminateGpuProcessTree, transportConnected, undoGpuPolicy, updateBusy, updateError, updateStatus, weather, weatherLoading]);
 
   return <AppServicesProvider value={services}><EnjoyModuleProvider><SuperAppShell /></EnjoyModuleProvider>{toast && <div className="toast" role="status">{toast}</div>}</AppServicesProvider>;
 }
