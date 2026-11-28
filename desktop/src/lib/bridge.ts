@@ -66,6 +66,10 @@ const tauriBridge: KeeMashBridge = {
     stop: () => dispatch("ccc.stop", { timeoutMs: 15_000 }),
     restart: () => dispatch("ccc.restart", { timeoutMs: 20_000 }),
   },
+  l2: {
+    status: () => dispatch("l2.status"),
+    chat: (history, live) => dispatch("l2.chat", { history, live }),
+  },
   gpuResidency: {
     snapshot: () => dispatch("gpu.residency.snapshot"),
     setProcessPolicy: (settings) => dispatch("gpu.residency.setProcessPolicy", settings),
@@ -350,6 +354,10 @@ const mockBridge: KeeMashBridge = {
     start: async () => ({ action: "start", success: true, forced: false, message: "started", cliStdout: "", cliStderr: "", status: mockCccStatus() }),
     stop: async () => ({ action: "stop", success: true, forced: false, message: "stopped", cliStdout: "", cliStderr: "", status: { ...mockCccStatus(), state: "stopped", pid: null, process: null } }),
     restart: async () => ({ action: "restart", success: true, forced: false, message: "restarted", cliStdout: "", cliStderr: "", status: mockCccStatus() }),
+  },
+  l2: {
+    status: async () => ({ key_ready: false, model: "mistral-small-2603", requests: 0, prompt_tokens: 0, completion_tokens: 0, estimated_eur: 0 }),
+    chat: async () => { throw new Error("L2 chat requires the installed KeeLink application"); },
   },
   gpuResidency: {
     snapshot: async () => mockGpuResidency(),

@@ -3,6 +3,7 @@ mod ccc_daemon;
 mod gpu_residency;
 mod graphics_runtime;
 mod hwinfo_shared;
+mod l2_chat;
 mod local_updater;
 mod memory_test;
 mod models;
@@ -1140,6 +1141,23 @@ async fn runtime_dispatch_inner(
             Ok(serde_json::Value::Null)
         }
         "weather.refresh" => serde_json::to_value(weather_refresh(&state).await?),
+        "l2.status" => serde_json::to_value(l2_chat::status()),
+        "l2.chat" => {
+            let history = request
+                .payload
+                .get("history")
+                .cloned()
+                .ok_or_else(|| "l2.chat requires payload.history".to_string())?;
+            let history: Vec<l2_chat::L2ChatMessage> =
+                serde_json::from_value(history).map_err(|error| format!("Invalid L2 history: {error}"))?;
+            let live = request
+                .payload
+                .get("live")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            serde_json::to_value(l2_chat::chat(history, live).await?)
+        }
         "kenultra.load" => serde_json::to_value(kenultra_catalog_load().await?),
         "updates.check" => {
             let update_app = app.clone();

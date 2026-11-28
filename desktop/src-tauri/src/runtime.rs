@@ -1002,7 +1002,7 @@ fn operation_owner(operation: &str) -> Option<&'static str> {
             "main"
         }
         "kenultra.load" | "updates.check" | "updates.install" | "ota.status"
-        | "ota.remoteStatus" | "ota.upload" => "enjoy",
+        | "ota.remoteStatus" | "ota.upload" | "l2.status" | "l2.chat" => "enjoy",
         "resources.sample"
         | "gpu.residency.snapshot"
         | "gpu.residency.setProcessPolicy"
@@ -1063,6 +1063,8 @@ fn operation_capabilities(operation: &str) -> Option<&'static [&'static str]> {
         | "system.cancelPower" => &["hardware.lowlevel"],
         "ccc.start" | "ccc.stop" | "ccc.restart" => &["hardware.lowlevel"],
         "weather.refresh" => &["weather.read", "network.external"],
+        "l2.status" => &["l2.chat"],
+        "l2.chat" => &["l2.chat", "network.external"],
         "ota.status" | "ota.remoteStatus" | "ota.upload" => &["firmware.manage"],
         "kenultra.load" => &["knowledge.read"],
         "updates.check" | "updates.install" => &["updates.manage"],
@@ -1124,6 +1126,7 @@ fn validate_capability(value: &str) -> Result<(), String> {
             | "background.run"
             | "process.control"
             | "process.inject"
+            | "l2.chat"
     ) {
         Ok(())
     } else {

@@ -461,6 +461,27 @@ export interface OtaUploadResult {
   slot?: OtaLocalStatus;
 }
 
+export interface L2ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface L2ChatStatus {
+  key_ready: boolean;
+  model: string;
+  requests: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  estimated_eur: number;
+}
+
+export interface L2ChatResult {
+  reply: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  estimated_eur: number;
+}
+
 export interface GraphicsAdapterInfo {
   luid: string;
   name: string;
@@ -581,6 +602,10 @@ export interface KeeMashBridge {
     localStatus: () => Promise<OtaLocalStatus>;
     remoteStatus: (mac: string) => Promise<OtaRemoteStatus>;
     upload: (request: OtaUploadRequest) => Promise<OtaUploadResult>;
+  };
+  l2: {
+    status: () => Promise<L2ChatStatus>;
+    chat: (history: L2ChatMessage[], live: string) => Promise<L2ChatResult>;
   };
 };
 import type { RuntimeAction, RuntimeHistoryPage, RuntimeSnapshot } from "./core/runtimeTypes";

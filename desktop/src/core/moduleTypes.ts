@@ -18,7 +18,8 @@ export type ModuleCapability =
   | "process.inject"
   | "firmware.manage"
   | "updates.manage"
-  | "background.run";
+  | "background.run"
+  | "l2.chat";
 
 export interface WidgetSize {
   w: number;
