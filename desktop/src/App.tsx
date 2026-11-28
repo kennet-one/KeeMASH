@@ -13,6 +13,7 @@ import { Coalescer } from "./lib/telemetryStream";
 import { CADENCE, useCadence } from "./lib/cadence";
 import { appendResourceSample, setGpuResidencySnapshot } from "./lib/monitorStore";
 import { appendConsoleLine } from "./lib/consoleStore";
+import { publishLegacyState } from "./lib/legacyStore";
 import { clearNodeLatencies, recordNodeLatency, latencyRefresh, setLatencyConnection } from "./lib/nodeLatency";
 import {
   commandDeadlineAction,
@@ -51,11 +52,12 @@ function AppController() {
   useEffect(() => {
     document.documentElement.classList.toggle("l2-hidden", !l2Visible);
     l2VisibleRef.current = l2Visible;
-    // TelemetryStream phase 4: while hidden to tray the stream keeps the
-    // refs fresh but skips React state application; on show one setState
-    // flushes everything the hidden window accumulated.
+    // TelemetryStream phase 4/6: while hidden to tray the stream keeps the
+    // refs fresh; the legacyStore suspends notifications itself (see
+    // legacyStore.setLegacySuspended driven by l2visibility.publish) and
+    // flushes its subscribers on show, so only meshInventory needs a manual
+    // flush here.
     if (l2Visible) {
-      setLegacyState(legacyRef.current);
       setMeshInventory(meshInventoryRef.current);
     }
   }, [l2Visible]);
@@ -63,8 +65,9 @@ function AppController() {
   const [meshStatus, setMeshStatus] = useState<RootStatus>({ connected: false, paired: false, transport: "none", rootIdentity: null, address: null, security: "unpaired", latencyMs: null, reconnectPhase: "discovering", lastError: null });
   const meshConnectedRef = useRef(false);
   const serialConnectedRef = useRef(false);
-  const [legacyState, setLegacyState] = useState<LegacyState>(initialLegacyState);
-  const legacyRef = useRef(legacyState);
+  // TelemetryStream phase 6: legacyState left the controller — the stream
+  // publishes into the external legacyStore and widgets subscribe per field.
+  const legacyRef = useRef<LegacyState>(initialLegacyState);
   const l2VisibleRef = useRef(true);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -319,7 +322,7 @@ function AppController() {
       const matched = matchingFeedback(commandFeedbackRef.current, token);
       const next = parseLegacyLine(legacyRef.current, line, matched[0]?.owner ?? null);
       legacyRef.current = next;
-      if (l2VisibleRef.current) setLegacyState(next);
+      publishLegacyState(next);
       if (next.notificationKey && l2VisibleRef.current) setToast(text(next.notificationKey));
       if (next.commandError) {
         const key = next.commandError.code === "OFFLINE" ? "mesh.commandOffline" : next.commandError.code === "POWER_OFF" ? "mesh.commandPowerOff" : next.commandError.code === "TIMEOUT" ? "mesh.commandTimeout" : "mesh.commandRejected";
@@ -363,7 +366,7 @@ function AppController() {
         const next = markTypedSensorsDisconnected(legacyRef.current);
         if (next !== legacyRef.current) {
           legacyRef.current = next;
-          if (l2VisibleRef.current) setLegacyState(next);
+          publishLegacyState(next);
         }
       }
       if (!status.connected && !serialConnectedRef.current) cancelRefresh();
@@ -375,7 +378,7 @@ function AppController() {
       const next = reconcileTypedSensorInventory(legacyRef.current, meshInventoryRef.current);
       if (next !== legacyRef.current) {
         legacyRef.current = next;
-        if (l2VisibleRef.current) setLegacyState(next);
+        publishLegacyState(next);
       }
     };
     const removeInventory = bridge.mesh.onInventory(applyInventory);
@@ -385,7 +388,7 @@ function AppController() {
       const next = applyTypedSensorEvent(legacyRef.current, event, meshInventoryRef.current);
       if (next !== legacyRef.current) {
         legacyRef.current = next;
-        if (l2VisibleRef.current) setLegacyState(next);
+        publishLegacyState(next);
       }
     });
     const removeNodeLatency = bridge.mesh.onLatency((event) => {
@@ -528,7 +531,7 @@ function AppController() {
     setSerialStatus(status);
     const offline = { ...legacyRef.current, online: false };
     legacyRef.current = offline;
-    setLegacyState(offline);
+    publishLegacyState(offline);
     addEntry("system", text("app.disconnected"));
   }, [addEntry, cancelRefresh, clearFeedbackTimers, replaceCommandFeedback, text]);
   const pairRoot = useCallback(async () => {
@@ -699,10 +702,10 @@ function AppController() {
   }, [text]);
 
   const services = useMemo<AppServices>(() => ({
-    ports, selectedPort, serialStatus: { connected: transportConnected, path: meshStatus.connected ? `KeeLink ${meshStatus.transport.toUpperCase()}` : serialStatus.path, baudRate: serialStatus.baudRate, error: meshStatus.lastError ?? serialStatus.error }, meshStatus, meshInventory, legacyState, weather, weatherLoading, commandFeedback, busy, autoRefresh, autoRefreshMinutes, debugEnabled, updateStatus, updateBusy, updateError, memoryTest, systemPowerPending, cccStatus, cccBusy, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError,
+    ports, selectedPort, serialStatus: { connected: transportConnected, path: meshStatus.connected ? `KeeLink ${meshStatus.transport.toUpperCase()}` : serialStatus.path, baudRate: serialStatus.baudRate, error: meshStatus.lastError ?? serialStatus.error }, meshStatus, meshInventory, weather, weatherLoading, commandFeedback, busy, autoRefresh, autoRefreshMinutes, debugEnabled, updateStatus, updateBusy, updateError, memoryTest, systemPowerPending, cccStatus, cccBusy, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError,
     setSelectedPort, refreshPorts: () => void refreshPorts(), openSerial: () => void openSerial(), closeSerial: () => void closeSerial(), pairRoot: () => void pairRoot(), revokeRoot, refreshAll: () => void refreshAll(), setAutoRefresh, setAutoRefreshMinutes,
     setDebugEnabled: (enabled) => { setDebugEnabled(enabled); if (serialStatus.connected) void bridge.serial.send(enabled ? "dbg1" : "dbg0"); }, refreshWeather: () => void refreshWeather(), sendCommand, checkUpdate: () => void checkLocalUpdate(true), installUpdate: () => void installLocalUpdate(), rebootToFirmware: () => void rebootToFirmware(), scheduleSystemPower: (action) => void scheduleSystemPower(action), cancelSystemPower: () => void cancelSystemPower(), startMemoryTest: (memoryMiB, durationSeconds, threads) => void startMemoryTest(memoryMiB, durationSeconds, threads), stopMemoryTest: () => void stopMemoryTest(), openWindowsMemoryDiagnostic: () => void openWindowsMemoryDiagnostic(), refreshCcc: () => void refreshCcc(), manageCcc: (action) => void manageCcc(action), refreshGpuResidency: () => void refreshGpuResidency(), applyGpuPolicy, undoGpuPolicy, removeGpuRule, closeProcess: closeGpuProcess, terminateProcess: terminateGpuProcess, terminateProcessTree: terminateGpuProcessTree, refreshGraphicsRuntime: () => void refreshGraphicsRuntime(), setMasterGpu, restartForGraphics,
-  }), [applyGpuPolicy, autoRefresh, autoRefreshMinutes, busy, cancelSystemPower, cccBusy, cccStatus, checkLocalUpdate, closeGpuProcess, closeSerial, commandFeedback, debugEnabled, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError, installLocalUpdate, legacyState, manageCcc, memoryTest, meshInventory, meshStatus, openSerial, openWindowsMemoryDiagnostic, pairRoot, ports, rebootToFirmware, refreshAll, refreshCcc, refreshGpuResidency, refreshGraphicsRuntime, refreshPorts, refreshWeather, removeGpuRule, restartForGraphics, revokeRoot, scheduleSystemPower, selectedPort, sendCommand, serialStatus, setMasterGpu, startMemoryTest, stopMemoryTest, systemPowerPending, terminateGpuProcess, terminateGpuProcessTree, transportConnected, undoGpuPolicy, updateBusy, updateError, updateStatus, weather, weatherLoading]);
+  }), [applyGpuPolicy, autoRefresh, autoRefreshMinutes, busy, cancelSystemPower, cccBusy, cccStatus, checkLocalUpdate, closeGpuProcess, closeSerial, commandFeedback, debugEnabled, gpuResidencyBusy, gpuResidencyError, graphicsRuntime, graphicsRuntimeBusy, graphicsRuntimeError, installLocalUpdate, manageCcc, memoryTest, meshInventory, meshStatus, openSerial, openWindowsMemoryDiagnostic, pairRoot, ports, rebootToFirmware, refreshAll, refreshCcc, refreshGpuResidency, refreshGraphicsRuntime, refreshPorts, refreshWeather, removeGpuRule, restartForGraphics, revokeRoot, scheduleSystemPower, selectedPort, sendCommand, serialStatus, setMasterGpu, startMemoryTest, stopMemoryTest, systemPowerPending, terminateGpuProcess, terminateGpuProcessTree, transportConnected, undoGpuPolicy, updateBusy, updateError, updateStatus, weather, weatherLoading]);
 
   return <AppServicesProvider value={services}><EnjoyModuleProvider><SuperAppShell /></EnjoyModuleProvider>{toast && <div className="toast" role="status">{toast}</div>}</AppServicesProvider>;
 }

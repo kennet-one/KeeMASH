@@ -1,6 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
 import type { ConsoleEntry } from "../components/ControlsView";
-import type { LegacyState } from "../lib/protocol";
 import type { CommandFeedback } from "../lib/commandFeedback";
 import type {
   CccDaemonStatus,
@@ -23,7 +22,6 @@ export interface AppServices {
   serialStatus: SerialStatus;
   meshStatus: RootStatus;
   meshInventory: unknown;
-  legacyState: LegacyState;
   weather: WeatherSnapshot | null;
   weatherLoading: boolean;
   commandFeedback: Record<string, CommandFeedback>;

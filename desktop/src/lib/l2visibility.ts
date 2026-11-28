@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
+import { setLegacySuspended } from "./legacyStore";
 
 /**
  * L2 background mode visibility signal.
@@ -28,6 +29,9 @@ let wirePromise: Promise<void> | null = null;
 
 function publish(visible: boolean) {
   cachedVisible = visible;
+  // TelemetryStream phase 6: the legacyStore suspends notifications while
+  // hidden (snapshot stays fresh, nothing re-renders) and flushes on show.
+  setLegacySuspended(!visible);
   for (const listener of hiddenListeners) listener(visible);
 }
 

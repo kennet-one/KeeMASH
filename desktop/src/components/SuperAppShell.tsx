@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useLocale, type LocaleMode } from "../i18n/locale";
 import type { TranslationKey } from "../i18n/catalog";
 import { useAppServices } from "../core/appServices";
+import { useLegacyState } from "../lib/legacyStore";
 import type { MotionLevel } from "../core/runtimeTypes";
 import type { WorkspaceId } from "../core/moduleTypes";
 import { useWorkspace } from "../core/workspace";
@@ -62,6 +63,14 @@ function GlobalSettings({ preset, onPreset }: { preset: "default" | "compact" | 
       {status?.restartRequired && <div className="graphics-restart"><span>{text("graphics.restartRequired")}</span><div><button type="button" className="settings-secondary" onClick={() => setOpen(false)}>{text("graphics.later")}</button><button type="button" className="settings-primary" disabled={app.graphicsRuntimeBusy} onClick={() => void app.restartForGraphics()}><RotateCcw size={14} />{text("graphics.restartNow")}</button></div></div>}
     </div>}
   </div>;
+}
+
+/** TelemetryStream phase 6: the status-bar last-reply span subscribes only
+ *  to lastLine - the per-line footer update no longer drags the shell. */
+function LegacyLastReply() {
+  const { text } = useLocale();
+  const lastLine = useLegacyState(["lastLine"]).lastLine;
+  return <span>{lastLine ? text("app.lastReply", { line: lastLine }) : text("app.noReply")}</span>;
 }
 
 export function SuperAppShell() {
@@ -126,7 +135,7 @@ export function SuperAppShell() {
     </header>
 
     <main className="super-workspace">{modulesOpen ? <ModuleManager /> : <WidgetWorkspace workspace={profile.activeWorkspace} catalogOpen={catalogOpen} catalogEdge={profile.hubDock.edge} onCatalogOpenChange={setCatalogOpen} />}</main>
-    <footer className="super-statusbar"><span>{app.meshStatus.lastError ?? (app.meshStatus.connected ? `KeeLink ${app.meshStatus.transport.toUpperCase()} · ${app.meshStatus.security}` : app.meshStatus.reconnectPhase)}</span><span>{app.legacyState.lastLine ? text("app.lastReply", { line: app.legacyState.lastLine }) : text("app.noReply")}</span></footer>
+    <footer className="super-statusbar"><span>{app.meshStatus.lastError ?? (app.meshStatus.connected ? `KeeLink ${app.meshStatus.transport.toUpperCase()} · ${app.meshStatus.security}` : app.meshStatus.reconnectPhase)}</span><LegacyLastReply /></footer>
     <EdgeHub onAddWidget={() => { setModulesOpen(false); setCatalogOpen(true); }} />
     {undoVisible && canUndo && <div className="undo-toast" role="status"><span>{text("shell.changeApplied")}</span><button type="button" onClick={() => { undo(); setUndoVisible(false); }}><Undo2 size={15} />{text("shell.undo")}</button></div>}
     {runtimeError && <div className="runtime-error-toast" role="alert">{runtimeError}</div>}
