@@ -6,7 +6,8 @@
 //! and keeps a conservative spend ledger for the shared existing credit.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const MODEL: &str = "mistral-small-2603";
 const API_URL: &str = "https://api.mistral.ai/v1/chat/completions";
@@ -60,6 +61,37 @@ fn profile_path(relative: &str) -> Option<PathBuf> {
     Some(path)
 }
 
+// mtime-guarded read cache: the system prompt re-reads system-map + vision +
+// current-context + memory on EVERY chat call, and the key re-runs
+// CryptUnprotectData; with the cache both become a stat() + clone.
+type CacheMap = std::collections::HashMap<PathBuf, (std::time::SystemTime, u64, String)>;
+
+fn cache_lookup(path: &Path, mtime: std::time::SystemTime, len: u64) -> Option<String> {
+    static CACHE: Mutex<Option<CacheMap>> = Mutex::new(None);
+    let mut guard = CACHE.lock().ok()?;
+    let cache = guard.get_or_insert_with(CacheMap::new);
+    match cache.get(path) {
+        Some((c_mtime, c_len, content)) if *c_mtime == mtime && *c_len == len => {
+            Some(content.clone())
+        }
+        _ => None,
+    }
+}
+
+fn cache_store(path: &Path, mtime: std::time::SystemTime, len: u64, content: String) {
+    static CACHE: Mutex<Option<CacheMap>> = Mutex::new(None);
+    if let Ok(mut guard) = CACHE.lock() {
+        let cache = guard.get_or_insert_with(CacheMap::new);
+        cache.insert(path.to_path_buf(), (mtime, len, content));
+    }
+}
+
+fn file_stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta.modified().ok()?;
+    Some((mtime, meta.len()))
+}
+
 fn credential_path() -> Result<PathBuf, String> {
     profile_path(r".kennet-compute/provider-credentials/mistral.dpapi")
         .ok_or_else(|| "USERPROFILE is not set".to_string())
@@ -71,6 +103,13 @@ fn read_mistral_key() -> Result<String, String> {
     use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
 
     let path = credential_path()?;
+    let (mtime, len) = file_stamp(&path).ok_or("credential file is missing")?;
+    if len == 0 || len > 8192 {
+        return Err("credential size bound".to_string());
+    }
+    if let Some(key) = cache_lookup(&path, mtime, len) {
+        return Ok(key);
+    }
     let protected = std::fs::read(&path).map_err(|_| {
         "Mistral ключ не знайдено (~/.kennet-compute/provider-credentials/mistral.dpapi)"
             .to_string()
@@ -109,6 +148,7 @@ fn read_mistral_key() -> Result<String, String> {
         if key.len() < 20 {
             return Err("key looks truncated".to_string());
         }
+        cache_store(&path, mtime, len, key.clone());
         Ok(key)
     }
 }
@@ -122,7 +162,13 @@ fn read_context_file(relative: &str) -> String {
     let Some(path) = profile_path(relative) else {
         return String::new();
     };
-    match std::fs::read_to_string(path) {
+    let Some((mtime, len)) = file_stamp(&path) else {
+        return String::new();
+    };
+    if let Some(content) = cache_lookup(&path, mtime, len) {
+        return content;
+    }
+    let content = match std::fs::read_to_string(&path) {
         Ok(text) => {
             let mut cut = text.len().min(MAX_FILE_CONTEXT_BYTES);
             while cut > 0 && !text.is_char_boundary(cut) {
@@ -131,7 +177,9 @@ fn read_context_file(relative: &str) -> String {
             text[..cut].to_string()
         }
         Err(_) => String::new(),
-    }
+    };
+    cache_store(&path, mtime, len, content.clone());
+    content
 }
 
 fn system_prompt(live: &str) -> String {
@@ -209,8 +257,16 @@ fn read_memory() -> String {
     let Some(path) = memory_path() else {
         return String::new();
     };
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return String::new();
+    let text = match file_stamp(&path) {
+        Some((mtime, len)) => match cache_lookup(&path, mtime, len) {
+            Some(cached) => cached,
+            None => {
+                let content = std::fs::read_to_string(&path).unwrap_or_default();
+                cache_store(&path, mtime, len, content.clone());
+                content
+            }
+        },
+        None => return String::new(),
     };
     let text = text.trim_start_matches('\u{feff}');
     let trimmed = text.trim();
