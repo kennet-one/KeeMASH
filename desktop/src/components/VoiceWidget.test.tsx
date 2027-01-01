@@ -8,6 +8,10 @@ vi.mock("../lib/bridge", () => ({
       status: async () => ({ online: true, detail: "HTTP 200 OK", volume: 17 }),
       say: async () => ({ ok: true, reply: "ok cache=0 night=0 prio=normal vol=12 md5=test" }),
       setVolume: async () => ({ ok: true, reply: "ok vol=12 prev=12" }),
+      streamStart: async () => ({ active: true, relay: "ok relay rate=48000" }),
+      streamStop: async () => ({ active: false, relay: "idle" }),
+      streamStatus: async () => ({ active: false, relay: "idle" }),
+      streamVolume: async () => "ok vol=12",
     },
   },
 }));
@@ -22,6 +26,7 @@ describe("Voice widget", () => {
     expect(html).toContain("Терміново");
     expect(html).toContain("Промовити");
     expect(html).toContain("Тест звʼязку");
+    expect(html).toContain("Дублювати звук ноута");
   });
 
   it("uses the unit's absolute 0..25 volume scale, not the old 15-step one", () => {

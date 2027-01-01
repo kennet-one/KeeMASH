@@ -494,6 +494,11 @@ export interface VoiceSayResult {
   reply: string;
 }
 
+export interface VoiceStreamStatus {
+  active: boolean;
+  relay: string;
+}
+
 export interface GraphicsAdapterInfo {
   luid: string;
   name: string;
@@ -623,6 +628,10 @@ export interface KeeMashBridge {
     status: () => Promise<VoiceStatus>;
     say: (text: string, urgent: boolean, volume: number | null) => Promise<VoiceSayResult>;
     setVolume: (volume: number) => Promise<VoiceSayResult>;
+    streamStart: (volume: number) => Promise<VoiceStreamStatus>;
+    streamStop: () => Promise<VoiceStreamStatus>;
+    streamStatus: () => Promise<VoiceStreamStatus>;
+    streamVolume: (volume: number) => Promise<string>;
   };
 };
 import type { RuntimeAction, RuntimeHistoryPage, RuntimeSnapshot } from "./core/runtimeTypes";

@@ -74,6 +74,10 @@ const tauriBridge: KeeMashBridge = {
     status: () => dispatch("voice.status"),
     say: (text, urgent, volume) => dispatch("voice.say", { text, urgent, volume }),
     setVolume: (volume) => dispatch("voice.set_volume", { volume }),
+    streamStart: (volume) => dispatch("voice.stream_start", { volume }),
+    streamStop: () => dispatch("voice.stream_stop"),
+    streamStatus: () => dispatch("voice.stream_status"),
+    streamVolume: (volume) => dispatch("voice.stream_volume", { volume }),
   },
   gpuResidency: {
     snapshot: () => dispatch("gpu.residency.snapshot"),
@@ -368,6 +372,10 @@ const mockBridge: KeeMashBridge = {
     status: async () => ({ online: false, detail: "G6 voice unit доступний лише у встановленій апці" }),
     say: async () => { throw new Error("Голос дому вимагає встановленої KeeMASH-апки"); },
     setVolume: async () => { throw new Error("Голос дому вимагає встановленої KeeMASH-апки"); },
+    streamStart: async () => { throw new Error("Голос дому вимагає встановленої KeeMASH-апки"); },
+    streamStop: async () => ({ active: false, relay: "mock" }),
+    streamStatus: async () => ({ active: false, relay: "mock" }),
+    streamVolume: async () => "mock",
   },
   gpuResidency: {
     snapshot: async () => mockGpuResidency(),

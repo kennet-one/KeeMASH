@@ -12,7 +12,7 @@ use std::time::Duration;
 const VOICE_BASE: &str = "http://192.168.1.11:8080";
 const SAY_PATH: &str = "/cgi-bin/say.sh";
 const VOL_PATH: &str = "/cgi-bin/vol.sh";
-const VOICE_KEY: &str = "km-g6-vo1ce";
+pub const VOICE_KEY: &str = "km-g6-vo1ce";
 const MAX_TEXT_CHARS: usize = 2000;
 const SAY_TIMEOUT_S: u64 = 90; // синтез RTF ~1.6 + можливий лок на юніті
 const STATUS_TIMEOUT_S: u64 = 4;

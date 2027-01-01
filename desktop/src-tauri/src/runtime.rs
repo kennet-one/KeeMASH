@@ -1001,9 +1001,23 @@ fn history_bytes(history: &VecDeque<RuntimeHistoryEntry>) -> usize {
 
 fn operation_owner(operation: &str) -> Option<&'static str> {
     Some(match operation {
-        "mesh.status" | "mesh.pair" | "mesh.revoke" | "mesh.send" | "serial.list"
-        | "serial.status" | "serial.open" | "serial.close" | "serial.send" | "weather.refresh"
-        | "voice.status" | "voice.set_volume" | "voice.say" => "main",
+        "mesh.status"
+        | "mesh.pair"
+        | "mesh.revoke"
+        | "mesh.send"
+        | "serial.list"
+        | "serial.status"
+        | "serial.open"
+        | "serial.close"
+        | "serial.send"
+        | "weather.refresh"
+        | "voice.status"
+        | "voice.set_volume"
+        | "voice.stream_start"
+        | "voice.stream_stop"
+        | "voice.stream_status"
+        | "voice.stream_volume"
+        | "voice.say" => "main",
         "kenultra.load" | "updates.check" | "updates.install" | "ota.status"
         | "ota.remoteStatus" | "ota.upload" | "l2.status" | "l2.chat" => "enjoy",
         "resources.sample"
@@ -1070,6 +1084,10 @@ fn operation_capabilities(operation: &str) -> Option<&'static [&'static str]> {
         "l2.chat" => &["l2.chat", "network.external"],
         "voice.status" => &["voice.speak"],
         "voice.set_volume" => &["voice.speak", "network.external"],
+        "voice.stream_start" => &["voice.speak", "network.external"],
+        "voice.stream_stop" => &["voice.speak", "network.external"],
+        "voice.stream_status" => &["voice.speak"],
+        "voice.stream_volume" => &["voice.speak", "network.external"],
         "voice.say" => &["voice.speak", "network.external"],
         "ota.status" | "ota.remoteStatus" | "ota.upload" => &["firmware.manage"],
         "kenultra.load" => &["knowledge.read"],

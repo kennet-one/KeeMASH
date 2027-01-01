@@ -14,6 +14,7 @@ mod root_service;
 mod runtime;
 mod serial_service;
 mod voice;
+mod voice_stream;
 mod vram_telemetry;
 mod weather;
 
@@ -1167,6 +1168,40 @@ async fn runtime_dispatch_inner(
                 .and_then(serde_json::Value::as_i64)
                 .ok_or("voice.set_volume requires payload.volume")?;
             serde_json::to_value(voice::set_volume(volume).await?)
+        }
+        "voice.stream_start" => {
+            let volume = request
+                .payload
+                .get("volume")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(12);
+            let status = tokio::task::spawn_blocking(move || voice_stream::start(volume))
+                .await
+                .map_err(|error| format!("voice stream worker failed: {error}"))??;
+            serde_json::to_value(status)
+        }
+        "voice.stream_stop" => {
+            let status = tokio::task::spawn_blocking(voice_stream::stop)
+                .await
+                .map_err(|error| format!("voice stream worker failed: {error}"))??;
+            serde_json::to_value(status)
+        }
+        "voice.stream_status" => {
+            let status = tokio::task::spawn_blocking(voice_stream::status)
+                .await
+                .map_err(|error| format!("voice stream worker failed: {error}"))??;
+            serde_json::to_value(status)
+        }
+        "voice.stream_volume" => {
+            let volume = request
+                .payload
+                .get("volume")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or("voice.stream_volume requires payload.volume")?;
+            let reply = tokio::task::spawn_blocking(move || voice_stream::set_volume(volume))
+                .await
+                .map_err(|error| format!("voice stream worker failed: {error}"))??;
+            serde_json::to_value(reply)
         }
         "voice.say" => {
             let text = request
