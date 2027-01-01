@@ -36,6 +36,8 @@ struct StreamHandle {
     stream: SendStream,
     sent: Arc<AtomicU64>,
     started_at: Instant,
+    rate: u32,
+    volume: i64,
 }
 
 static HANDLE: OnceLock<Mutex<Option<StreamHandle>>> = OnceLock::new();
@@ -153,6 +155,8 @@ pub fn start(volume: i64) -> Result<StreamStatus, String> {
         stream: SendStream(stream),
         sent,
         started_at,
+        rate,
+        volume: volume.clamp(0, 25),
     });
     Ok(StreamStatus {
         active: true,
@@ -183,20 +187,32 @@ pub fn stop() -> Result<StreamStatus, String> {
     status()
 }
 
-/// Стан: локальний захват + відповідь демона.
+/// Стан: локальний захват + відповідь демона. Якщо захват живий, а сесія
+/// на демоні лежить idle (ребут телефона, рестарт демона) — саме перезапускаємо
+/// релей з тим самим рівнем гучності (self-heal через poll віджета).
 pub fn status() -> Result<StreamStatus, String> {
-    let (active, up, sent) = {
+    let (active, up, sent, rate, volume) = {
         let guard = handle().lock().map_err(|_| "poisoned")?;
         match guard.as_ref() {
             Some(h) => (
                 true,
                 h.started_at.elapsed().as_secs(),
                 h.sent.load(Ordering::Relaxed),
+                h.rate,
+                h.volume,
             ),
-            None => (false, 0, 0),
+            None => (false, 0, 0, 0, 0),
         }
     };
-    let relay = ctrl_cmd("status").unwrap_or_else(|error| format!("недосяжний: {error}"));
+    let mut relay = ctrl_cmd("status").unwrap_or_else(|error| format!("недосяжний: {error}"));
+    if active && !relay.starts_with("relay") {
+        if let Ok(on) = ctrl_cmd(&format!("on {rate}")) {
+            if on.starts_with("ok") {
+                let _ = ctrl_cmd(&format!("vol {volume}"));
+            }
+            relay = ctrl_cmd("status").unwrap_or(on);
+        }
+    }
     let relay = if active {
         format!("{relay} sent={sent} up={up}s")
     } else {
