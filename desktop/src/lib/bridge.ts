@@ -73,6 +73,7 @@ const tauriBridge: KeeMashBridge = {
   voice: {
     status: () => dispatch("voice.status"),
     say: (text, urgent, volume) => dispatch("voice.say", { text, urgent, volume }),
+    setVolume: (volume) => dispatch("voice.set_volume", { volume }),
   },
   gpuResidency: {
     snapshot: () => dispatch("gpu.residency.snapshot"),
@@ -366,6 +367,7 @@ const mockBridge: KeeMashBridge = {
   voice: {
     status: async () => ({ online: false, detail: "G6 voice unit доступний лише у встановленій апці" }),
     say: async () => { throw new Error("Голос дому вимагає встановленої KeeMASH-апки"); },
+    setVolume: async () => { throw new Error("Голос дому вимагає встановленої KeeMASH-апки"); },
   },
   gpuResidency: {
     snapshot: async () => mockGpuResidency(),

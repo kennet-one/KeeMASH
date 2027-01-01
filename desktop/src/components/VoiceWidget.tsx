@@ -1,21 +1,29 @@
 import { Megaphone, RefreshCw, Send, TriangleAlert, Volume2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { bridge } from "../lib/bridge";
 import type { VoiceSayResult, VoiceStatus } from "../types";
 
+/** Абсолютна шкала гучності юніта: музичний стрім G6 має 25 кроків. */
+export const VOICE_VOLUME_MAX = 25;
+
 /**
  * Голос дому — G6 voice unit (LG G6 + Piper TTS): POST тексту і дім промовляє
- * його на обох динаміках. Юніт сам тримає нічний режим (22:00–06:59): звичайне
- * мовчить, термінове грає тихо; повтори летять у md5-кеш миттєво.
+ * його на обох динаміках. Гучність — АБСОЛЮТНА шкала юніта (0..25): слайдер
+ * застосовує рівень на телефоні наживо (vol.sh), промовляння йде саме на тому
+ * рівні, що вказано; юніт сам тримає нічний режим (22:00–06:59): звичайне
+ * мовчить, термінове без вказаної гучності грає капом 5.
  */
 export function VoiceWidget() {
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const [text, setText] = useState("");
   const [urgent, setUrgent] = useState(false);
-  const [volume, setVolume] = useState(12);
+  const [volume, setVolume] = useState<number | null>(null);
+  const [volApplying, setVolApplying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lastReply, setLastReply] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const applyTimer = useRef<number | null>(null);
+  const effectiveVolume = volume ?? status?.volume ?? 12;
 
   const refreshStatus = useCallback(() => {
     void bridge.voice.status().then(setStatus).catch(() => undefined);
@@ -25,13 +33,36 @@ export function VoiceWidget() {
     refreshStatus();
   }, [refreshStatus]);
 
+  useEffect(() => () => {
+    if (applyTimer.current !== null) window.clearTimeout(applyTimer.current);
+  }, []);
+
+  const applyVolume = useCallback((next: number) => {
+    setVolApplying(true);
+    void bridge.voice.setVolume(next)
+      .then((result) => {
+        if (!result.ok) setError(`юніт відповів: ${result.reply}`);
+      })
+      .catch(() => undefined)
+      .finally(() => setVolApplying(false));
+  }, []);
+
+  const onVolumeChange = useCallback((next: number) => {
+    setVolume(next);
+    if (applyTimer.current !== null) window.clearTimeout(applyTimer.current);
+    applyTimer.current = window.setTimeout(() => {
+      applyTimer.current = null;
+      applyVolume(next);
+    }, 400);
+  }, [applyVolume]);
+
   const speak = useCallback(async (body: string) => {
     const trimmed = body.trim();
     if (!trimmed || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const result: VoiceSayResult = await bridge.voice.say(trimmed, urgent, volume);
+      const result: VoiceSayResult = await bridge.voice.say(trimmed, urgent, effectiveVolume);
       setLastReply(result.ok ? result.reply : `юніт відповів: ${result.reply}`);
       refreshStatus();
     } catch (caught) {
@@ -44,7 +75,7 @@ export function VoiceWidget() {
     } finally {
       setBusy(false);
     }
-  }, [busy, urgent, volume, refreshStatus]);
+  }, [busy, urgent, effectiveVolume, refreshStatus]);
 
   return <section className="voice-widget" aria-label="Голос дому">
     <header>
@@ -65,8 +96,15 @@ export function VoiceWidget() {
         </label>
         <label className="voice-volume">
           <Volume2 size={14} />
-          <input type="range" min={0} max={15} value={volume} onChange={(event) => setVolume(Number(event.target.value))} aria-label="Гучність" />
-          <span>{volume}/15</span>
+          <input
+            type="range"
+            min={0}
+            max={VOICE_VOLUME_MAX}
+            value={effectiveVolume}
+            onChange={(event) => onVolumeChange(Number(event.target.value))}
+            aria-label="Гучність дому (абсолютна шкала юніта)"
+          />
+          <span title="Абсолютна шкала юніта">{volApplying ? "…" : `${effectiveVolume}/${VOICE_VOLUME_MAX}`}</span>
         </label>
       </div>
       <form className="voice-input" onSubmit={(event) => { event.preventDefault(); void speak(text); }}>

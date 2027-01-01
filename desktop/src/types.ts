@@ -485,6 +485,8 @@ export interface L2ChatResult {
 export interface VoiceStatus {
   online: boolean;
   detail: string;
+  /** Абсолютний рівень юніта 0..25, якщо юніт його віддав. */
+  volume?: number | null;
 }
 
 export interface VoiceSayResult {
@@ -620,6 +622,7 @@ export interface KeeMashBridge {
   voice: {
     status: () => Promise<VoiceStatus>;
     say: (text: string, urgent: boolean, volume: number | null) => Promise<VoiceSayResult>;
+    setVolume: (volume: number) => Promise<VoiceSayResult>;
   };
 };
 import type { RuntimeAction, RuntimeHistoryPage, RuntimeSnapshot } from "./core/runtimeTypes";

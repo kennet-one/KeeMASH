@@ -1160,6 +1160,14 @@ async fn runtime_dispatch_inner(
             serde_json::to_value(l2_chat::chat(history, live).await?)
         }
         "voice.status" => serde_json::to_value(voice::status().await),
+        "voice.set_volume" => {
+            let volume = request
+                .payload
+                .get("volume")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or("voice.set_volume requires payload.volume")?;
+            serde_json::to_value(voice::set_volume(volume).await?)
+        }
         "voice.say" => {
             let text = request
                 .payload
