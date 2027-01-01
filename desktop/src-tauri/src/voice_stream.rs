@@ -87,7 +87,9 @@ pub fn start(volume: i64) -> Result<StreamStatus, String> {
     if supported.sample_format() != cpal::SampleFormat::F32 {
         return Err("Loopback очікує f32 мікс-формат WASAPI".into());
     }
-    let config: cpal::StreamConfig = supported.into();
+    let mut config: cpal::StreamConfig = supported.into();
+    // 5мс період колбеків (дефолт ~10мс): мінус ще ~5мс латентності дзеркала
+    config.buffer_size = cpal::BufferSize::Fixed(240);
     let channels = config.channels.min(8) as usize;
     let rate = config.sample_rate.0;
 
