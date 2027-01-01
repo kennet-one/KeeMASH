@@ -13,6 +13,7 @@ mod resource_monitor;
 mod root_service;
 mod runtime;
 mod serial_service;
+mod voice;
 mod vram_telemetry;
 mod weather;
 
@@ -1157,6 +1158,25 @@ async fn runtime_dispatch_inner(
                 .unwrap_or("")
                 .to_string();
             serde_json::to_value(l2_chat::chat(history, live).await?)
+        }
+        "voice.status" => serde_json::to_value(voice::status().await),
+        "voice.say" => {
+            let text = request
+                .payload
+                .get("text")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("voice.say requires payload.text")?
+                .to_string();
+            let urgent = request
+                .payload
+                .get("urgent")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let volume = request
+                .payload
+                .get("volume")
+                .and_then(serde_json::Value::as_i64);
+            serde_json::to_value(voice::say(&text, urgent, volume).await?)
         }
         "kenultra.load" => serde_json::to_value(kenultra_catalog_load().await?),
         "updates.check" => {

@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { Activity, BedDouble, Bot, BrainCircuit, Cable, CircuitBoard, CloudSun, CookingPot, Cpu, Droplets, Gauge, Heater, Lamp, LayoutDashboard, Lightbulb, ListTree, MemoryStick, Network, Radio, Search, ServerCog, Sparkles, TerminalSquare, Thermometer, TreePine } from "lucide-react";
+import { Activity, BedDouble, Bot, BrainCircuit, Cable, CircuitBoard, CloudSun, CookingPot, Cpu, Droplets, Gauge, Heater, Lamp, LayoutDashboard, Lightbulb, ListTree, Megaphone, MemoryStick, Network, Radio, Search, ServerCog, Sparkles, TerminalSquare, Thermometer, TreePine } from "lucide-react";
 import type { ModuleDefinition, WidgetDefinition } from "../core/moduleTypes";
 
 const Connection = lazy(() => import("./MainModuleWidgets").then((module) => ({ default: module.ConnectionModuleWidget })));
@@ -30,6 +30,7 @@ const EnjoyGraphWidget = lazy(() => import("../components/EnjoyWidgets").then((m
 const EnjoyInspectorWidget = lazy(() => import("../components/EnjoyWidgets").then((module) => ({ default: module.EnjoyInspectorWidget })));
 const FirmwareManager = lazy(() => import("../components/FirmwareManagerWidget").then((module) => ({ default: module.FirmwareManagerWidget })));
 const L2Chat = lazy(() => import("../components/L2ChatWidget").then((module) => ({ default: module.L2ChatWidget })));
+const VoiceHome = lazy(() => import("../components/VoiceWidget").then((module) => ({ default: module.VoiceWidget })));
 
 const full = { lg: { w: 12, h: 4 }, md: { w: 8, h: 4 }, sm: { w: 4, h: 5 }, xs: { w: 1, h: 7 } };
 const mediumNode = { lg: { w: 6, h: 4 }, md: { w: 8, h: 4 }, sm: { w: 4, h: 5 }, xs: { w: 1, h: 7 } };
@@ -68,10 +69,11 @@ export const widgetDefinitions: WidgetDefinition[] = [
   { id: "enjoy.inspector", moduleId: "enjoy", title: "Inspector and What-if", description: "Inspect, simulate and invoke approved low-level workflows", icon: ListTree, component: EnjoyInspectorWidget, singleton: true, sizes: full, capabilities: ["knowledge.read", "mesh.command", "firmware.manage", "updates.manage", "hardware.lowlevel"] },
   { id: "enjoy.firmware", moduleId: "enjoy", title: "Firmware manager", description: "Flash node0 and mesh children over HTTPS OTA", icon: CircuitBoard, component: FirmwareManager, singleton: true, sizes: full, capabilities: ["firmware.manage", "mesh.read"] },
   { id: "enjoy.l2", moduleId: "enjoy", title: "L2", description: "AI-контакт рівня L2 з контекстом дому (Kennet's digital piece)", icon: Bot, component: L2Chat, singleton: true, sizes: { lg: { w: 6, h: 12 }, md: { w: 8, h: 12 }, sm: { w: 4, h: 12 }, xs: { w: 1, h: 16 } }, capabilities: ["l2.chat", "network.external"] },
+  { id: "main.voice", moduleId: "main", title: "Голос дому", description: "Озвучення тексту на юніті G6 (Piper TTS, обидва динаміки)", icon: Megaphone, component: VoiceHome, singleton: true, sizes: { lg: { w: 6, h: 5 }, md: { w: 8, h: 5 }, sm: { w: 4, h: 8 }, xs: { w: 1, h: 10 } }, capabilities: ["voice.speak", "network.external"] },
 ];
 
 export const moduleDefinitions: ModuleDefinition[] = [
-  { id: "main", title: "Main", description: "Mesh controls and KeeLink operations", version: "1.0.0", icon: Radio, trusted: true, capabilities: ["mesh.read", "mesh.command", "weather.read", "network.external", "background.run"], widgetIds: widgetDefinitions.filter((widget) => widget.moduleId === "main").map((widget) => widget.id) },
+  { id: "main", title: "Main", description: "Mesh controls and KeeLink operations", version: "1.0.0", icon: Radio, trusted: true, capabilities: ["mesh.read", "mesh.command", "weather.read", "network.external", "background.run", "voice.speak"], widgetIds: widgetDefinitions.filter((widget) => widget.moduleId === "main").map((widget) => widget.id) },
   { id: "monitor", title: "Monitor", description: "Host telemetry and low-level sensors", version: "1.1.0", icon: Cpu, trusted: true, capabilities: ["resources.read", "hardware.lowlevel", "process.control", "process.inject", "background.run"], widgetIds: widgetDefinitions.filter((widget) => widget.moduleId === "monitor").map((widget) => widget.id) },
   { id: "enjoy", title: "Enjoy", description: "KenULTRABIOS interactive system brain", version: "1.0.0", icon: BrainCircuit, trusted: true, capabilities: ["mesh.read", "mesh.command", "serial.read", "serial.command", "resources.read", "weather.read", "knowledge.read", "network.external", "hardware.lowlevel", "firmware.manage", "updates.manage", "background.run", "l2.chat"], widgetIds: widgetDefinitions.filter((widget) => widget.moduleId === "enjoy").map((widget) => widget.id) },
 ];

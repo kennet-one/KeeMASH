@@ -70,6 +70,10 @@ const tauriBridge: KeeMashBridge = {
     status: () => dispatch("l2.status"),
     chat: (history, live) => dispatch("l2.chat", { history, live }),
   },
+  voice: {
+    status: () => dispatch("voice.status"),
+    say: (text, urgent, volume) => dispatch("voice.say", { text, urgent, volume }),
+  },
   gpuResidency: {
     snapshot: () => dispatch("gpu.residency.snapshot"),
     setProcessPolicy: (settings) => dispatch("gpu.residency.setProcessPolicy", settings),
@@ -358,6 +362,10 @@ const mockBridge: KeeMashBridge = {
   l2: {
     status: async () => ({ key_ready: false, model: "mistral-small-2603", requests: 0, prompt_tokens: 0, completion_tokens: 0, estimated_eur: 0 }),
     chat: async () => { throw new Error("L2 chat requires the installed KeeLink application"); },
+  },
+  voice: {
+    status: async () => ({ online: false, detail: "G6 voice unit доступний лише у встановленій апці" }),
+    say: async () => { throw new Error("Голос дому вимагає встановленої KeeMASH-апки"); },
   },
   gpuResidency: {
     snapshot: async () => mockGpuResidency(),

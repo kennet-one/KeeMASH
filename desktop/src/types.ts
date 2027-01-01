@@ -482,6 +482,16 @@ export interface L2ChatResult {
   estimated_eur: number;
 }
 
+export interface VoiceStatus {
+  online: boolean;
+  detail: string;
+}
+
+export interface VoiceSayResult {
+  ok: boolean;
+  reply: string;
+}
+
 export interface GraphicsAdapterInfo {
   luid: string;
   name: string;
@@ -606,6 +616,10 @@ export interface KeeMashBridge {
   l2: {
     status: () => Promise<L2ChatStatus>;
     chat: (history: L2ChatMessage[], live: string) => Promise<L2ChatResult>;
+  };
+  voice: {
+    status: () => Promise<VoiceStatus>;
+    say: (text: string, urgent: boolean, volume: number | null) => Promise<VoiceSayResult>;
   };
 };
 import type { RuntimeAction, RuntimeHistoryPage, RuntimeSnapshot } from "./core/runtimeTypes";

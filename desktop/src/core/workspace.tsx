@@ -26,7 +26,7 @@ const allGrants: Record<ModuleId, ModuleCapability[]> = {
   monitor: ["resources.read", "hardware.lowlevel", "process.control", "process.inject", "background.run"],
   enjoy: [
     "mesh.read", "mesh.command", "serial.read", "serial.command", "resources.read", "weather.read", "knowledge.read",
-    "network.external", "hardware.lowlevel", "firmware.manage", "updates.manage", "background.run", "l2.chat",
+    "network.external", "hardware.lowlevel", "firmware.manage", "updates.manage", "background.run", "l2.chat", "voice.speak",
   ],
 };
 
@@ -44,7 +44,7 @@ const widgets: Record<WorkspaceId, WidgetDefault[]> = {
     ["main.node.garland", false], ["main.node.bedside_light", false],
     ["main.node.lampk", false], ["main.node.jajowar", false],
     ["main.node.choinka", false], ["main.console", true],
-    ["main.sensors", false, false], ["main.lighting", false, false], ["main.climate", false, false],
+    ["main.sensors", false, false], ["main.lighting", false, false], ["main.climate", false, false], ["main.voice", false],
   ],
   monitor: [
     ["monitor.summary", false], ["monitor.thermals", false], ["monitor.pcie", true],
@@ -232,6 +232,7 @@ export function normalizeProfile(value: unknown): WorkspaceProfileV2 {
     grants.enjoy = Array.from(new Set([...(grants.enjoy ?? []), "mesh.read", "mesh.command"]));
   }
   grants.monitor = Array.from(new Set([...(grants.monitor ?? []), "hardware.lowlevel", "process.control", "process.inject"]));
+  grants.main = Array.from(new Set([...(grants.main ?? []), "voice.speak"]));
   grants.enjoy = Array.from(new Set([...(grants.enjoy ?? []), "hardware.lowlevel", "updates.manage", "l2.chat"]));
   const workspaceEpoch = typeof candidate.workspaceEpoch === "number" && candidate.workspaceEpoch >= 0
     ? Math.floor(candidate.workspaceEpoch)

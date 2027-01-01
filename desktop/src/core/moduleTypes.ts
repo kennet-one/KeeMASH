@@ -19,7 +19,8 @@ export type ModuleCapability =
   | "firmware.manage"
   | "updates.manage"
   | "background.run"
-  | "l2.chat";
+  | "l2.chat"
+  | "voice.speak";
 
 export interface WidgetSize {
   w: number;

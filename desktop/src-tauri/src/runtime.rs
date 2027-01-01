@@ -860,11 +860,15 @@ fn migrate_capability_grants(profile: &mut WorkspaceProfileV2) {
 
 fn enforce_native_manifest_grants(profile: &mut WorkspaceProfileV2) {
     for (module, capabilities) in [
+        ("main", ["voice.speak"].as_slice()),
         (
             "monitor",
             ["hardware.lowlevel", "process.control", "process.inject"].as_slice(),
         ),
-        ("enjoy", ["hardware.lowlevel", "updates.manage"].as_slice()),
+        (
+            "enjoy",
+            ["hardware.lowlevel", "updates.manage", "l2.chat"].as_slice(),
+        ),
     ] {
         let grants = profile.grants.entry(module.into()).or_default();
         for capability in capabilities {
@@ -998,9 +1002,8 @@ fn history_bytes(history: &VecDeque<RuntimeHistoryEntry>) -> usize {
 fn operation_owner(operation: &str) -> Option<&'static str> {
     Some(match operation {
         "mesh.status" | "mesh.pair" | "mesh.revoke" | "mesh.send" | "serial.list"
-        | "serial.status" | "serial.open" | "serial.close" | "serial.send" | "weather.refresh" => {
-            "main"
-        }
+        | "serial.status" | "serial.open" | "serial.close" | "serial.send" | "weather.refresh"
+        | "voice.status" | "voice.say" => "main",
         "kenultra.load" | "updates.check" | "updates.install" | "ota.status"
         | "ota.remoteStatus" | "ota.upload" | "l2.status" | "l2.chat" => "enjoy",
         "resources.sample"
@@ -1065,6 +1068,8 @@ fn operation_capabilities(operation: &str) -> Option<&'static [&'static str]> {
         "weather.refresh" => &["weather.read", "network.external"],
         "l2.status" => &["l2.chat"],
         "l2.chat" => &["l2.chat", "network.external"],
+        "voice.status" => &["voice.speak"],
+        "voice.say" => &["voice.speak", "network.external"],
         "ota.status" | "ota.remoteStatus" | "ota.upload" => &["firmware.manage"],
         "kenultra.load" => &["knowledge.read"],
         "updates.check" | "updates.install" => &["updates.manage"],
@@ -1127,6 +1132,7 @@ fn validate_capability(value: &str) -> Result<(), String> {
             | "process.control"
             | "process.inject"
             | "l2.chat"
+            | "voice.speak"
     ) {
         Ok(())
     } else {
@@ -1361,6 +1367,7 @@ fn default_profile(preset: &str) -> WorkspaceProfileV2 {
                     "weather.read",
                     "network.external",
                     "background.run",
+                    "voice.speak",
                 ]),
             ),
             (
@@ -1388,6 +1395,7 @@ fn default_profile(preset: &str) -> WorkspaceProfileV2 {
                     "firmware.manage",
                     "updates.manage",
                     "background.run",
+                    "l2.chat",
                 ]),
             ),
         ]),
