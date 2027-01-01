@@ -119,14 +119,14 @@ pub fn start(volume: i64) -> Result<StreamStatus, String> {
                 if stop_cb.load(Ordering::Relaxed) {
                     return;
                 }
-                // N каналів f32 → моно s16le
+                // N каналів f32 → моно s24 ЗЛІВА-ВИРІВНЯНЕ у 32-бітному слоті
+                // (конвенція QCOM ADSP low-latency графа: 24 біти MSB-aligned).
                 let mut frame = Vec::with_capacity(960);
                 for chunk in data.chunks(channels) {
                     let sum: f32 = chunk.iter().sum();
-                    let mono = sum / chunk.len() as f32;
-                    frame.extend_from_slice(
-                        &(mono_to_s16(mono.clamp(-1.0, 1.0)) as i16).to_le_bytes(),
-                    );
+                    let mono = (sum / chunk.len() as f32).clamp(-1.0, 1.0);
+                    let v24 = (mono * 8388607.0) as i32;
+                    frame.extend_from_slice(&(v24 << 8).to_le_bytes());
                     if frame.len() >= 960 {
                         if sock.send(&frame).is_ok() {
                             sent_cb.fetch_add(frame.len() as u64, Ordering::Relaxed);
@@ -164,10 +164,6 @@ pub fn start(volume: i64) -> Result<StreamStatus, String> {
         active: true,
         relay: on,
     })
-}
-
-fn mono_to_s16(value: f32) -> i32 {
-    (value * 32767.0) as i32
 }
 
 /// Вимкнути дзеркало.
